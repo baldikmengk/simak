@@ -1702,6 +1702,11 @@ html:not([data-tema="gelap"]) .formasi-row { border-top-color: #d3dce7; }
 @container (max-width: 640px) { .ik-b .dk-grid { grid-template-columns: minmax(0, 1fr); } }
 .acc-bagian + .acc-bagian { margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--line); }
 .acc-bagian > h3 { margin: 0 0 12px; font-size: 15px; font-weight: 700; color: var(--brand-deep); }
+.bentrok-box { margin: 0 0 16px; padding: 12px 16px; border-radius: 12px; border: 1px solid var(--warn); background: var(--warn-bg); color: var(--warn); font-size: 13.5px; }
+.bentrok-box ul { margin: 8px 0 0; padding-left: 18px; color: var(--ink); }
+.bentrok-box li { margin: 6px 0; }
+.bentrok-box li span { color: var(--muted); font-size: 12.5px; }
+.bentrok-vs { color: var(--muted); font-size: 12.5px; }
 /* Beranda: hitung mundur dan daftar tindak lanjut */
 .agenda-sub { margin: 14px 0 0; padding-top: 12px; border-top: 1px solid var(--line); font-size: 13px; font-weight: 700; color: var(--muted); }
 .hm { display: inline-block; margin-top: 6px; font-size: 12px; font-weight: 600; padding: 2px 9px; border-radius: 999px; background: var(--brand-soft); color: var(--brand); }
@@ -2257,6 +2262,75 @@ function renderPekanBeranda(list) {
                                 '</div>';
 }
 
+/* ---- Cek bentrok jadwal: dua kegiatan yang tanggalnya beririsan dan PIC atau lokasinya sama ----
+   Pengecekan sebatas tanggal (belum memperhitungkan jam). Lokasi umum seperti "Daring" atau "Zoom" tidak dihitung bentrok. */
+const BENTROK_LOKASI_UMUM = ['', '-', 'daring', 'online', 'zoom', 'google meet', 'gmeet', 'luring', 'tba', 'tbd', 'belum ditentukan'];
+
+function normBentrok(t) {
+                return String(t || '').toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+function alasanBentrok(a, b) {
+                const alasan = [];
+                const pa = normBentrok(a.pic), pb = normBentrok(b.pic);
+                if (pa && pa === pb) alasan.push('PIC sama: ' + String(a.pic).trim());
+                const la = normBentrok(a.lokasi), lb = normBentrok(b.lokasi);
+                if (la && la === lb && BENTROK_LOKASI_UMUM.indexOf(la) < 0) alasan.push('Lokasi sama: ' + String(a.lokasi).trim());
+                return alasan;
+}
+
+// opsi.sejak (yyyymmdd): hanya pasangan yang keduanya belum berakhir sebelum tanggal itu.
+function cariBentrokKegiatan(list, opsi) {
+                const sejak = opsi && opsi.sejak;
+                const baris = bacaTanggalKegiatan(list);   // sudah urut dari tanggal mulai
+                const hasil = [];
+                for (let i = 0; i < baris.length; i++) {
+                                if (sejak && baris[i].r.s < sejak) continue;
+                                for (let j = i + 1; j < baris.length; j++) {
+                                                if (baris[j].r.m > baris[i].r.s) break;   // yang berikutnya mulai setelah ini berakhir
+                                                if (sejak && baris[j].r.s < sejak) continue;
+                                                const alasan = alasanBentrok(baris[i].k, baris[j].k);
+                                                if (!alasan.length) continue;
+                                                const dari = Math.max(baris[i].r.m, baris[j].r.m), sampai = Math.min(baris[i].r.s, baris[j].r.s);
+                                                hasil.push({ a: baris[i].k, b: baris[j].k, alasan: alasan, dari: dari, sampai: sampai });
+                                }
+                }
+                hasil.sort(function(x, y) { return x.dari - y.dari; });
+                return hasil;
+}
+
+function rentangBentrok(x) {
+                return rentangTanggal(isoDariAngka(x.dari), isoDariAngka(x.sampai));
+}
+
+// Peringatan di Atur Kegiatan: bentrok untuk kegiatan yang sedang dipilih.
+function periksaBentrokPanitia(id) {
+                const el = document.getElementById('panitiaBentrok');
+                if (!el) return;
+                if (!id) { el.innerHTML = ''; return; }
+                function tampil(list) {
+                                const el2 = document.getElementById('panitiaBentrok');
+                                const sel = document.getElementById('panitiaKegiatan');
+                                if (!el2 || !sel || sel.value !== id) return;   // pilihan sudah berganti
+                                const cocok = cariBentrokKegiatan(list).filter(function(x) { return String(x.a.id) === String(id) || String(x.b.id) === String(id); });
+                                el2.innerHTML = cocok.length === 0 ? '' :
+                                                '<div class="bentrok-box" role="alert"><strong>Jadwal bentrok dengan ' + cocok.length + ' kegiatan lain</strong><ul>' +
+                                                cocok.map(function(x) {
+                                                                const lain = String(x.a.id) === String(id) ? x.b : x.a;
+                                                                return '<li><b>' + escapeHtml(lain.nama_kegiatan || lain.nama || '-') + '</b> (' + escapeHtml(lain.tanggal_pelaksanaan || '') + ')<br>' +
+                                                                                '<span>' + escapeHtml(x.alasan.join(' | ')) + ' | tanggal beririsan ' + escapeHtml(rentangBentrok(x)) + '</span></li>';
+                                                }).join('') + '</ul></div>';
+                }
+                if (window.dataKegiatanBeranda) { tampil(window.dataKegiatanBeranda); return; }
+                window.simakSenyap = true;
+                try {
+                                google.script.run
+                                                .withSuccessHandler(function(data) { window.dataKegiatanBeranda = data || []; tampil(window.dataKegiatanBeranda); })
+                                                .withFailureHandler(function() { el.innerHTML = ''; })
+                                                .getKegiatanPublik();
+                } finally { window.simakSenyap = false; }
+}
+
 // Kegiatan yang perlu ditindaklanjuti. Sudah lewat dan sertifikat dihitung untuk 12 bulan terakhir
 // agar kegiatan lama tidak memenuhi daftar; panitia dan timeline diperiksa untuk kegiatan yang berlangsung
 // atau mulai dalam 30 hari ke depan (paling banyak 12 kegiatan).
@@ -2280,7 +2354,7 @@ function renderTindakBeranda(list) {
                 terlambat.sort(function(a, b) { return a.lalu - b.lalu; });
                 sertifikat.sort(function(a, b) { return a.lalu - b.lalu; });
                 const periksa = akanDatang.slice(0, 12);
-                const keadaan = window.tindakBeranda = { terlambat: terlambat, sertifikat: sertifikat, kosong: periksa.length ? null : [] };
+                const keadaan = window.tindakBeranda = { bentrok: cariBentrokKegiatan(list, { sejak: hari }), terlambat: terlambat, sertifikat: sertifikat, kosong: periksa.length ? null : [] };
                 gambarTindakBeranda();
                 if (!periksa.length) return;
 
@@ -2327,6 +2401,10 @@ function gambarTindakBeranda() {
                 function lalu(x) { return x.lalu === 0 ? 'berakhir hari ini' : 'berakhir ' + x.lalu + ' hari lalu'; }
                 const hari = angkaHariIni();
                 const html =
+                                grup('danger', 'Jadwal bentrok (PIC atau lokasi sama)', t.bentrok || [], function(x) {
+                                                return '<div class="tindak-item">' + linkKegiatanBeranda(x.a) + ' <span class="bentrok-vs">dan</span> ' + linkKegiatanBeranda(x.b) +
+                                                                '<div class="agenda-meta">' + escapeHtml(x.alasan.join(' | ')) + ' | tanggal beririsan ' + escapeHtml(rentangBentrok(x)) + '</div></div>';
+                                }) +
                                 grup('danger', 'Sudah lewat, status belum "Sudah"', t.terlambat, function(x) {
                                                 return baris(x, escapeHtml(x.k.tanggal_pelaksanaan || '') + ' | ' + lalu(x) + ' | status: ' + (statusKey(x.k.status_pelaksanaan) === 'proses' ? 'Proses' : 'Belum'));
                                 }) +
@@ -5521,6 +5599,7 @@ function muatDaftarPanitia() {
                                                                                 '<div class="grow"><label class="field-label" for="panitiaKegiatan">Kegiatan</label><select id="panitiaKegiatan" class="select" onchange="muatFormPanitia()"></select></div>' +
                                                                                 '<div class="fixed"><label class="field-label">&nbsp;</label><button type="button" class="btn btn-ghost btn-sm" onclick="keluarPanitia(\'Anda sudah keluar.\')">Keluar</button></div>' +
                                                                 '</div>' +
+                                                                '<div id="panitiaBentrok"></div>' +
                                                                 accordion('accPanitia', 'users', 'Susunan Panitia', 'Nama panitia dan deskripsi tugas', 'panitiaForm', 'Pilih kegiatan terlebih dahulu.') +
                                                                 accordion('accTimeline', 'calendar', 'Atur Timeline', 'Jadwal, lokasi, dan pukul dari persiapan sampai selesai', 'timelineForm', 'Pilih kegiatan terlebih dahulu.') +
                                                                 accordionIsi('accPeserta', 'users', 'Peserta, Sertifikat, dan Narasumber', 'Jumlah peserta, status sertifikat, dan data narasumber',
@@ -5566,6 +5645,7 @@ function hapusNamaPanitia(i, k) {
 
 function muatFormPanitia() {
                 const id = document.getElementById('panitiaKegiatan').value;
+                periksaBentrokPanitia(id);
                 muatFormTimeline(id);
                 muatFormNarasumber(id);
                 muatFormPeserta(id);
