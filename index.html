@@ -6790,6 +6790,7 @@ function renderTabelInformasi(data, opsi) {
                                         '<span class="ik-no">' + (index + 1) + '</span>' +
                                         '<span class="ik-nm"><b>' + escapeHtml(item.nama_kegiatan || '-') + '</b>' +
                                                 '<small>' + escapeHtml(item.tanggal_pelaksanaan || '-') + (item.pic ? ' &middot; PIC: ' + escapeHtml(item.pic) : '') +
+                                                        (String(item.angkas || '').trim() ? ' &middot; Angkas: ' + escapeHtml(item.angkas) : '') +
                                                         (tanda ? '<span class="ik-tag ik-tag-' + tanda.k + '">' + escapeHtml(tanda.t) + '</span>' : '') + '</small></span>' +
                                         '<span class="ik-bd"><span class="ik-st">' + badgeStatus(item.status_pelaksanaan) + '</span>' +
                                                 '<span class="ik-cert"><small>Sertifikat</small>' + certBadge(item.status_sertifikat) + '</span></span>' +
