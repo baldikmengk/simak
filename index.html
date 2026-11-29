@@ -1700,6 +1700,25 @@ html:not([data-tema="gelap"]) .formasi-row { border-top-color: #d3dce7; }
 .ik-b .dk-card { background: var(--surface); }
 .ik-b .dk-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 @container (max-width: 640px) { .ik-b .dk-grid { grid-template-columns: minmax(0, 1fr); } }
+/* Beranda: hitung mundur dan daftar tindak lanjut */
+.agenda-sub { margin: 14px 0 0; padding-top: 12px; border-top: 1px solid var(--line); font-size: 13px; font-weight: 700; color: var(--muted); }
+.hm { display: inline-block; margin-top: 6px; font-size: 12px; font-weight: 600; padding: 2px 9px; border-radius: 999px; background: var(--brand-soft); color: var(--brand); }
+.hm-now { background: var(--ok-bg); color: var(--ok); }
+.hm-soon { background: var(--warn-bg); color: var(--warn); }
+.hm-done { background: var(--paper); color: var(--muted); }
+.tindak { display: grid; gap: 10px; }
+.tindak-grup { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 0 16px; }
+.tindak-grup > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 10px; padding: 13px 0; font-weight: 600; }
+.tindak-grup > summary::-webkit-details-marker { display: none; }
+.tindak-grup > summary::after { content: ""; width: 7px; height: 7px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: rotate(45deg); margin: -3px 4px 0 2px; }
+.tindak-grup[open] > summary::after { transform: rotate(-135deg); margin-top: 3px; }
+.tindak-jml { margin-left: auto; font-size: 12px; font-weight: 700; padding: 2px 10px; border-radius: 999px; }
+.tindak-danger .tindak-jml { background: var(--danger-bg); color: var(--danger); }
+.tindak-warn .tindak-jml { background: var(--warn-bg); color: var(--warn); }
+.tindak-info .tindak-jml { background: var(--brand-soft); color: var(--brand); }
+.tindak-isi { border-top: 1px solid var(--line); padding: 2px 0 10px; }
+.tindak-item { padding: 9px 0; border-top: 1px solid var(--line); }
+.tindak-item:first-child { border-top: 0; }
 @media (max-width: 420px) { .dk-facts { grid-template-columns: minmax(0, 1fr); } }
 </style>
 </head>
@@ -2054,6 +2073,16 @@ function showBeranda() {
                                                 metricButton('arsipfoto', 'folder', 'jumlahDokumentasi', 'Tautan arsip, foto, dan laporan') +
                                 '</div>' +
 
+                                '<section class="block">' +
+                                                '<div class="block-head"><h2>Pekan ini dan berikutnya</h2></div>' +
+                                                '<div id="berandaPekan">' + skeleton(2, 'sk-row') + '</div>' +
+                                '</section>' +
+
+                                '<section class="block">' +
+                                                '<div class="block-head"><h2>Perlu ditindaklanjuti</h2></div>' +
+                                                '<div id="berandaTindak">' + skeleton(2, 'sk-row') + '</div>' +
+                                '</section>' +
+
                                 '<section class="panel panel-pad block">' +
                                                 '<h2 class="panel-title">Pelaksanaan kegiatan</h2>' +
                                                 '<p class="panel-sub">Ringkasan status dan jumlah kegiatan di setiap tahun.</p>' +
@@ -2064,13 +2093,6 @@ function showBeranda() {
                                                                 summaryItem('sertifikat', 'jumlahBersertifikat', 'Bersertifikat') +
                                                 '</div>' +
                                                 '<div id="kegiatanTahunContainer" class="year-list">' + skeleton(3, 'sk-row') + '</div>' +
-                                '</section>' +
-
-                                '<section class="block">' +
-                                                '<div class="block-head"><h2>Sedang berjalan dan jadwal terdekat</h2>' +
-                                                                '<button type="button" class="btn-text" onclick="go(\'informasi\')">Semua kegiatan' + ic('chev-right') + '</button>' +
-                                                '</div>' +
-                                                '<div id="agendaContainer">' + skeleton(3, 'sk-row') + '</div>' +
                                 '</section>' +
 
                                 '<section class="block">' +
@@ -2132,10 +2154,14 @@ function loadDashboardData() {
 
                                                 window.dataKegiatanBeranda = list;
                                                 renderKegiatanBerdasarkanTahun(list);
+                                                renderPekanBeranda(list);
+                                                renderTindakBeranda(list);
                                 })
                                 .withFailureHandler(function(error) {
                                                 console.error('Gagal memuat kegiatan:', error);
                                                 setHtml('kegiatanTahunContainer', errorState('Data tahun belum bisa dimuat'));
+                                                setHtml('berandaPekan', errorState('Jadwal kegiatan belum bisa dimuat'));
+                                                setHtml('berandaTindak', errorState('Data kegiatan belum bisa dimuat'));
                                 })
                                 .getKegiatanPublik();
 
@@ -2145,77 +2171,199 @@ function loadDashboardData() {
                                 .getJumlahDokumentasi();
 }
 
+/* ---- Beranda: kegiatan pekan ini, kegiatan berikutnya (hitung mundur), dan yang perlu ditindaklanjuti ----
+   Tanggal dibaca dari "tanggal pelaksanaan" tiap kegiatan; kegiatan yang tanggalnya tidak terbaca dilewati. */
+const BLN_BERANDA = ['JAN', 'FEB', 'MAR', 'APR', 'MEI', 'JUN', 'JUL', 'AGU', 'SEP', 'OKT', 'NOV', 'DES'];
+
+function geserHariAngka(n, d) {   // n berbentuk yyyymmdd, d = jumlah hari (boleh negatif)
+                const t = new Date(Date.UTC(Math.floor(n / 10000), Math.floor(n / 100) % 100 - 1, n % 100) + d * 86400000);
+                return t.getUTCFullYear() * 10000 + (t.getUTCMonth() + 1) * 100 + t.getUTCDate();
+}
+
+function isoDariAngka(n) {
+                const s = String(n);
+                return s.slice(0, 4) + '-' + s.slice(4, 6) + '-' + s.slice(6, 8);
+}
+
+function hitungMundurBeranda(r, hari) {
+                if (r.s < hari) return { t: 'Selesai', k: 'done' };
+                if (r.m <= hari) {
+                                if (r.m === r.s) return { t: 'Hari ini', k: 'now' };
+                                return { t: 'Berlangsung, hari ke-' + (selisihHariInformasi(r.m, hari) + 1) + ' dari ' + (selisihHariInformasi(r.m, r.s) + 1), k: 'now' };
+                }
+                const sel = selisihHariInformasi(hari, r.m);
+                return { t: sel === 1 ? 'Besok' : sel + ' hari lagi', k: sel <= 3 ? 'soon' : 'next' };
+}
+
+function linkKegiatanBeranda(k) {
+                return '<button type="button" class="link-nama" data-id="' + escapeHtml(k.id) + '" onclick="bukaKegiatanDariBeranda(this.dataset.id)">' + escapeHtml(k.nama_kegiatan || k.nama || '-') + '</button>';
+}
+
+function bacaTanggalKegiatan(list) {
+                const hasil = [];
+                (list || []).forEach(function(k) {
+                                const r = tglRentangInformasi(k.tanggal_pelaksanaan);
+                                if (r) hasil.push({ k: k, r: r });
+                });
+                hasil.sort(function(a, b) { return a.r.m - b.r.m; });
+                return hasil;
+}
+
+function renderPekanBeranda(list) {
+                const el = document.getElementById('berandaPekan');
+                if (!el) return;
+                const hari = angkaHariIni();
+                const dow = (new Date().getDay() + 6) % 7;            // Senin = 0
+                const senin = geserHariAngka(hari, -dow), minggu = geserHariAngka(senin, 6);
+                const baris = bacaTanggalKegiatan(list);
+                const pekan = baris.filter(function(x) { return x.r.s >= senin && x.r.m <= minggu; });
+                const berikut = baris.filter(function(x) { return x.r.m > minggu; }).slice(0, 3);
+                const idPekan = {};
+                pekan.forEach(function(x) { idPekan[String(x.k.id)] = true; });
+                // Kegiatan berstatus "Proses" di luar pekan ini tetap ditampilkan agar tidak terlewat.
+                const berjalan = baris.filter(function(x) { return statusKey(x.k.status_pelaksanaan) === 'proses' && !idPekan[String(x.k.id)] && x.r.m <= minggu; }).slice(0, 5);
+                const agenda = window.agendaBeranda || {};
+
+                function timeline(x) {   // progres dan tahap berikutnya dari timeline kegiatan
+                                const a = agenda[String(x.k.id)];
+                                const tahap = (a && a.baris) || [];
+                                if (!tahap.length) return '';
+                                const selesai = tahap.filter(function(b) { return b.d; }).length;
+                                const next = tahap.filter(function(b) { return !b.d; })[0];
+                                return (selesai > 0 || x.r.m <= hari ? '<div class="agenda-bar" aria-hidden="true"><i style="width:' + Math.round(selesai / tahap.length * 100) + '%"></i></div>' : '') +
+                                                '<div class="agenda-meta">' + selesai + ' dari ' + tahap.length + ' tahap terlaksana' +
+                                                (next ? ' | berikutnya: ' + escapeHtml(next.t) + ', ' + escapeHtml(rentangTanggal(next.m, next.s)) + (next.jm ? ', ' + escapeHtml(pukulTeks(next.jm, next.js)) : '') : '') + '</div>';
+                }
+                function item(x) {
+                                let hm = hitungMundurBeranda(x.r, hari);
+                                if (hm.k === 'done' && statusKey(x.k.status_pelaksanaan) !== 'sudah') hm = { t: 'Sudah lewat, status belum "Sudah"', k: 'soon' };
+                                const s = String(x.r.m);
+                                return '<div class="agenda-item"><div class="agenda-tgl"><b>' + Number(s.slice(6, 8)) + '</b><small>' + BLN_BERANDA[Number(s.slice(4, 6)) - 1] + '</small></div>' +
+                                                '<div class="agenda-isi">' + linkKegiatanBeranda(x.k) +
+                                                '<div class="agenda-meta">' + escapeHtml(x.k.tanggal_pelaksanaan || '') + (x.k.lokasi ? ' | ' + escapeHtml(x.k.lokasi) : '') + '</div>' +
+                                                timeline(x) +
+                                                '<span class="hm hm-' + hm.k + '">' + escapeHtml(hm.t) + '</span></div></div>';
+                }
+                el.innerHTML = '<div class="agenda-grid">' +
+                                '<section class="agenda-col"><h3>Kegiatan minggu ini</h3>' +
+                                                '<div class="agenda-meta">' + escapeHtml(rentangTanggal(isoDariAngka(senin), isoDariAngka(minggu))) + '</div>' +
+                                                (pekan.length ? pekan.map(item).join('') : '<p class="result-info" style="margin:12px 0 0">Tidak ada kegiatan pekan ini.</p>') +
+                                                (berjalan.length ? '<h4 class="agenda-sub">Masih berjalan</h4>' + berjalan.map(item).join('') : '') + '</section>' +
+                                '<section class="agenda-col"><h3>Kegiatan berikutnya</h3>' +
+                                                '<div class="agenda-meta">Setelah pekan ini</div>' +
+                                                (berikut.length ? berikut.map(item).join('') : '<p class="result-info" style="margin:12px 0 0">Belum ada kegiatan terjadwal setelah pekan ini.</p>') + '</section>' +
+                                '</div>';
+}
+
+// Kegiatan yang perlu ditindaklanjuti. Sudah lewat dan sertifikat dihitung untuk 12 bulan terakhir
+// agar kegiatan lama tidak memenuhi daftar; panitia dan timeline diperiksa untuk kegiatan yang berlangsung
+// atau mulai dalam 30 hari ke depan (paling banyak 12 kegiatan).
+function renderTindakBeranda(list) {
+                const el = document.getElementById('berandaTindak');
+                if (!el) return;
+                const hari = angkaHariIni();
+                const terlambat = [], sertifikat = [], akanDatang = [];
+                bacaTanggalKegiatan(list).forEach(function(x) {
+                                const key = statusKey(x.k.status_pelaksanaan);
+                                if (x.r.s < hari) {
+                                                const lalu = selisihHariInformasi(x.r.s, hari);
+                                                if (lalu > 365) return;
+                                                x.lalu = lalu;
+                                                if (key !== 'sudah') terlambat.push(x);
+                                                else if (String(x.k.status_sertifikat || '').trim().toLowerCase() !== 'ada') sertifikat.push(x);
+                                } else if (selisihHariInformasi(hari, x.r.m) <= 30) {
+                                                akanDatang.push(x);
+                                }
+                });
+                terlambat.sort(function(a, b) { return a.lalu - b.lalu; });
+                sertifikat.sort(function(a, b) { return a.lalu - b.lalu; });
+                const periksa = akanDatang.slice(0, 12);
+                const keadaan = window.tindakBeranda = { terlambat: terlambat, sertifikat: sertifikat, kosong: periksa.length ? null : [] };
+                gambarTindakBeranda();
+                if (!periksa.length) return;
+
+                const kosong = [];
+                let sisa = periksa.length * 2;
+                function selesaiSatu() {
+                                if (--sisa > 0) return;
+                                kosong.sort(function(a, b) { return a.r.m - b.r.m; });
+                                if (window.tindakBeranda === keadaan) { keadaan.kosong = kosong; gambarTindakBeranda(); }
+                }
+                window.simakSenyap = true;   // pemeriksaan latar: tidak memunculkan kartu "Memuat data..."
+                try {
+                                periksa.forEach(function(x) {
+                                                const temuan = { x: x, panitia: false, timeline: false };
+                                                let tercatat = false;
+                                                function catat() { if (!tercatat && (temuan.panitia || temuan.timeline)) { tercatat = true; kosong.push(temuan); } }
+                                                google.script.run
+                                                                .withSuccessHandler(function(r) { if (r && (!r.peran || r.peran.length === 0)) { temuan.panitia = true; catat(); } selesaiSatu(); })
+                                                                .withFailureHandler(selesaiSatu)
+                                                                .getPanitiaKegiatan(x.k.id);
+                                                google.script.run
+                                                                .withSuccessHandler(function(r) { if (r && (!r.tahap || r.tahap.length === 0)) { temuan.timeline = true; catat(); } selesaiSatu(); })
+                                                                .withFailureHandler(selesaiSatu)
+                                                                .getTimelineKegiatan(x.k.id);
+                                });
+                } finally { window.simakSenyap = false; }
+}
+
+function gambarTindakBeranda() {
+                const el = document.getElementById('berandaTindak');
+                const t = window.tindakBeranda;
+                if (!el || !t) return;
+                const MAKS = 8;
+                function grup(kelas, judul, daftar, buatItem) {
+                                if (!daftar.length) return '';
+                                return '<details class="tindak-grup tindak-' + kelas + '"><summary><span>' + judul + '</span><span class="tindak-jml">' + daftar.length + '</span></summary>' +
+                                                '<div class="tindak-isi">' + daftar.slice(0, MAKS).map(buatItem).join('') +
+                                                (daftar.length > MAKS ? '<p class="agenda-meta" style="margin:8px 0 0">dan ' + (daftar.length - MAKS) + ' kegiatan lainnya, lihat selengkapnya di menu Informasi.</p>' : '') +
+                                                '</div></details>';
+                }
+                function baris(x, ket) {
+                                return '<div class="tindak-item">' + linkKegiatanBeranda(x.k) + '<div class="agenda-meta">' + ket + '</div></div>';
+                }
+                function lalu(x) { return x.lalu === 0 ? 'berakhir hari ini' : 'berakhir ' + x.lalu + ' hari lalu'; }
+                const hari = angkaHariIni();
+                const html =
+                                grup('danger', 'Sudah lewat, status belum "Sudah"', t.terlambat, function(x) {
+                                                return baris(x, escapeHtml(x.k.tanggal_pelaksanaan || '') + ' | ' + lalu(x) + ' | status: ' + (statusKey(x.k.status_pelaksanaan) === 'proses' ? 'Proses' : 'Belum'));
+                                }) +
+                                grup('warn', 'Sertifikat belum ada', t.sertifikat, function(x) {
+                                                return baris(x, escapeHtml(x.k.tanggal_pelaksanaan || '') + ' | ' + lalu(x));
+                                }) +
+                                (t.kosong ? grup('info', 'Panitia atau timeline belum diisi', t.kosong, function(o) {
+                                                const apa = o.panitia && o.timeline ? 'Panitia dan timeline belum diisi' : (o.panitia ? 'Panitia belum diisi' : 'Timeline belum diisi');
+                                                const hm = hitungMundurBeranda(o.x.r, hari);
+                                                return baris(o.x, apa + ' | ' + escapeHtml(hm.t.toLowerCase()));
+                                }) : '');
+                const memeriksa = t.kosong === null ? '<p class="agenda-meta" style="margin:10px 2px 0">Memeriksa panitia dan timeline kegiatan terdekat...</p>' : '';
+                if (!html && !memeriksa) {
+                                el.innerHTML = '<div class="agenda-col"><p class="result-info" style="margin:0">Tidak ada kegiatan yang perlu ditindaklanjuti.</p></div>';
+                                return;
+                }
+                el.innerHTML = '<div class="tindak">' + html + '</div>' + memeriksa;
+                const pertama = el.querySelector('details');
+                if (pertama && !el.dataset.dibuka) { pertama.open = true; el.dataset.dibuka = '1'; }
+}
+
 function isoHariIni() {
                 const d = new Date();
                 return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
 }
 
+// Data tahap timeline per kegiatan, dipakai untuk memperkaya kartu "Kegiatan minggu ini" dan "Kegiatan berikutnya".
 function muatAgendaBeranda() {
                 google.script.run
                                 .withSuccessHandler(renderAgendaBeranda)
-                                .withFailureHandler(function(error) {
-                                                console.error('Gagal memuat agenda:', error);
-                                                setHtml('agendaContainer', errorState('Agenda belum bisa dimuat'));
-                                })
+                                .withFailureHandler(function(error) { console.error('Gagal memuat agenda:', error); })
                                 .getAgendaBeranda();
 }
 
-function namaKegiatanLink(k) {
-                return '<button type="button" class="link-nama" data-id="' + escapeHtml(k.id) + '" onclick="bukaKegiatanDariBeranda(this.dataset.id)">' + escapeHtml(k.nama || '-') + '</button>';
-}
-
 function renderAgendaBeranda(r) {
-                const el = document.getElementById('agendaContainer');
-                if (!el) return;
-                const list = (r && r.kegiatan) || [];
-                const hariIni = isoHariIni();
-                const BLN = ['JAN', 'FEB', 'MAR', 'APR', 'MEI', 'JUN', 'JUL', 'AGU', 'SEP', 'OKT', 'NOV', 'DES'];
-
-                function berikutnya(k) { return (k.baris || []).filter(function(b) { return !b.d; })[0] || null; }
-
-                const proses = list.filter(function(k) { return statusKey(k.status) === 'proses'; }).sort(function(a, b) {
-                                const x = berikutnya(a), y = berikutnya(b);
-                                return (x ? x.m : '9999') < (y ? y.m : '9999') ? -1 : (x ? x.m : '9999') > (y ? y.m : '9999') ? 1 : 0;
-                }).slice(0, 5);
-
-                const jadwal = [];
-                list.forEach(function(k) {
-                                (k.baris || []).forEach(function(b) {
-                                                if (!b.d && (b.s || b.m) >= hariIni) jadwal.push({ k: k, b: b });
-                                });
-                });
-                jadwal.sort(function(a, b) { return a.b.m < b.b.m ? -1 : a.b.m > b.b.m ? 1 : 0; });
-
-                const kolomProses = proses.length === 0
-                                ? '<p class="result-info" style="margin:8px 0 0">Tidak ada kegiatan yang sedang berjalan.</p>'
-                                : proses.map(function(k) {
-                                                const total = (k.baris || []).length;
-                                                const selesai = (k.baris || []).filter(function(b) { return b.d; }).length;
-                                                const next = berikutnya(k);
-                                                return '<div class="agenda-item"><div class="agenda-isi">' + namaKegiatanLink(k) +
-                                                                '<div class="agenda-meta">' + escapeHtml(k.tahun || '') + '</div>' +
-                                                                (total ? '<div class="agenda-bar" aria-hidden="true"><i style="width:' + Math.round(selesai / total * 100) + '%"></i></div>' +
-                                                                                '<div class="agenda-meta">' + selesai + ' dari ' + total + ' tahap terlaksana' +
-                                                                                (next ? ' &middot; berikutnya: ' + escapeHtml(next.t) + ', ' + escapeHtml(rentangTanggal(next.m, next.s)) + (next.jm ? ', ' + escapeHtml(pukulTeks(next.jm, next.js).replace(/^Pukul/, 'pukul')) : '') : '') + '</div>' : '') +
-                                                                '</div></div>';
-                                }).join('');
-
-                const kolomJadwal = jadwal.length === 0
-                                ? '<p class="result-info" style="margin:8px 0 0">Belum ada jadwal mendatang.</p>'
-                                : jadwal.slice(0, 6).map(function(x) {
-                                                const p = x.b.m.split('-');
-                                                return '<div class="agenda-item"><div class="agenda-tgl"><b>' + Number(p[2]) + '</b><small>' + BLN[Number(p[1]) - 1] + '</small></div>' +
-                                                                '<div class="agenda-isi"><b>' + escapeHtml(x.b.t) + '</b>' +
-                                                                '<div class="agenda-meta">' + namaKegiatanLink(x.k) + '</div>' +
-                                                                (x.b.s && x.b.s !== x.b.m ? '<div class="agenda-meta">' + escapeHtml(rentangTanggal(x.b.m, x.b.s)) + '</div>' : '') +
-                                                                (keteranganJadwal(x.b.l, x.b.jm, x.b.js) ? '<div class="agenda-meta">' + keteranganJadwal(x.b.l, x.b.jm, x.b.js) + '</div>' : '') +
-                                                                '</div></div>';
-                                }).join('');
-
-                el.innerHTML = '<div class="agenda-grid">' +
-                                '<section class="agenda-col"><h3>Sedang berjalan</h3>' + kolomProses + '</section>' +
-                                '<section class="agenda-col"><h3>Jadwal terdekat</h3>' + kolomJadwal + '</section>' +
-                                '</div>';
+                const peta = {};
+                ((r && r.kegiatan) || []).forEach(function(k) { peta[String(k.id)] = k; });
+                window.agendaBeranda = peta;
+                if (window.dataKegiatanBeranda) renderPekanBeranda(window.dataKegiatanBeranda);
 }
 
 // Buka detail kegiatan dari Beranda: siapkan data yang dipakai halaman detail, lalu tampilkan.
