@@ -1700,6 +1700,8 @@ html:not([data-tema="gelap"]) .formasi-row { border-top-color: #d3dce7; }
 .ik-b .dk-card { background: var(--surface); }
 .ik-b .dk-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 @container (max-width: 640px) { .ik-b .dk-grid { grid-template-columns: minmax(0, 1fr); } }
+.acc-bagian + .acc-bagian { margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--line); }
+.acc-bagian > h3 { margin: 0 0 12px; font-size: 15px; font-weight: 700; color: var(--brand-deep); }
 /* Beranda: hitung mundur dan daftar tindak lanjut */
 .agenda-sub { margin: 14px 0 0; padding-top: 12px; border-top: 1px solid var(--line); font-size: 13px; font-weight: 700; color: var(--muted); }
 .hm { display: inline-block; margin-top: 6px; font-size: 12px; font-weight: 600; padding: 2px 9px; border-radius: 999px; background: var(--brand-soft); color: var(--brand); }
@@ -4509,6 +4511,18 @@ function renderRekapPTK(data) {
                                 '</p>');
 }
 
+// Seperti accordion(), tetapi isinya (beberapa bagian sekaligus) diberikan langsung sebagai HTML.
+function accordionIsi(id, icon, title, desc, isiHtml) {
+                return '<div class="acc" id="' + id + '">' +
+                                '<button type="button" class="acc-head" aria-expanded="false" onclick="toggleSerbaAccordion(\'' + id + '\')">' +
+                                                '<span class="acc-icon">' + ic(icon) + '</span>' +
+                                                '<span class="acc-text"><strong>' + title + '</strong><span>' + desc + '</span></span>' +
+                                                '<span class="acc-arrow">' + ic('chev-right') + '</span>' +
+                                '</button>' +
+                                '<div class="acc-body">' + isiHtml + '</div>' +
+                '</div>';
+}
+
 function accordion(id, icon, title, desc, bodyId, loadingText) {
                 return '<div class="acc" id="' + id + '">' +
                                 '<button type="button" class="acc-head" aria-expanded="false" onclick="toggleSerbaAccordion(\'' + id + '\')">' +
@@ -5484,7 +5498,7 @@ function tombolKeluarAnggota() {
 
 function showIsiPanitia() {
                 setActiveMenu('panitia');
-                render(pageHead('Atur Kegiatan', 'Atur panitia dan timeline kegiatan. Khusus anggota dan memerlukan password.') + '<div id="panitiaIsi"></div>');
+                render(pageHead('Atur Kegiatan', 'Atur panitia, timeline, peserta, sertifikat, dan narasumber kegiatan. Khusus anggota dan memerlukan password.') + '<div id="panitiaIsi"></div>');
                 gerbangAnggota('panitiaIsi', muatDaftarPanitia);
 }
 
@@ -5509,8 +5523,9 @@ function muatDaftarPanitia() {
                                                                 '</div>' +
                                                                 accordion('accPanitia', 'users', 'Susunan Panitia', 'Nama panitia dan deskripsi tugas', 'panitiaForm', 'Pilih kegiatan terlebih dahulu.') +
                                                                 accordion('accTimeline', 'calendar', 'Atur Timeline', 'Jadwal, lokasi, dan pukul dari persiapan sampai selesai', 'timelineForm', 'Pilih kegiatan terlebih dahulu.') +
-                                                                accordion('accPeserta', 'users', 'Peserta dan Sertifikat', 'Jumlah peserta dan status sertifikat (tampil di menu Informasi)', 'pesertaForm', 'Pilih kegiatan terlebih dahulu.') +
-                                                                accordion('accNarasumber', 'users', 'Data Narasumber', 'Pilih dari daftar narasumber atau tambah sendiri (data tidak ditampilkan ke publik)', 'narasumberForm', 'Pilih kegiatan terlebih dahulu.'));
+                                                                accordionIsi('accPeserta', 'users', 'Peserta, Sertifikat, dan Narasumber', 'Jumlah peserta, status sertifikat, dan data narasumber',
+                                                                                '<section class="acc-bagian"><h3>Peserta dan sertifikat</h3><div id="pesertaForm"><p class="result-info">Pilih kegiatan terlebih dahulu.</p></div></section>' +
+                                                                                '<section class="acc-bagian"><h3>Data narasumber</h3><div id="narasumberForm"><p class="result-info">Pilih kegiatan terlebih dahulu.</p></div></section>'));
                                                 isiPilihanKegiatanPanitia();
                                 })
                                 .withFailureHandler(function() { keluarPanitia('Gagal memuat daftar kegiatan.'); })
