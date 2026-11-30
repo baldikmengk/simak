@@ -1764,6 +1764,16 @@ html:not([data-tema="gelap"]) .formasi-row { border-top-color: #d3dce7; }
 .dk-tgl { display: flex; align-items: center; gap: 16px; margin-bottom: 18px; padding-bottom: 18px; border-bottom: 1px solid var(--line); }
 .dk-tgl-l { font-size: 12.5px; color: var(--muted); }
 .dk-tgl-v { margin-top: 2px; font-size: 16px; font-weight: 600; color: var(--ink); }
+.salin-box { margin: 0 0 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
+.salin-box > summary { cursor: pointer; padding: 13px 18px; font-weight: 600; color: var(--brand-deep); display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.salin-isi { padding: 4px 18px 18px; }
+.salin-cek { display: grid; gap: 8px; margin: 14px 0 16px; }
+.salin-cek label { display: flex; align-items: center; gap: 8px; font-size: 14px; cursor: pointer; }
+.utq-diff { margin: 14px 0 6px; }
+.utq-diff-ring { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 10px; }
+.utq-catatan-k { margin: 8px 0 12px; padding-left: 18px; font-size: 13.5px; }
+.utq-catatan-k li { margin: 3px 0; }
+.utq-catatan-k .utq-peringatan { color: var(--warn); font-weight: 600; }
 .stat-wrap { display: flex; align-items: center; gap: 28px; flex-wrap: wrap; margin-top: 16px; }
 .donut-box { position: relative; width: 156px; height: 156px; flex: none; }
 .donut { width: 100%; height: 100%; display: block; }
@@ -5809,6 +5819,7 @@ function muatDaftarPanitia() {
                                                                                 '<div class="fixed"><label class="field-label">&nbsp;</label><button type="button" class="btn btn-ghost btn-sm" onclick="keluarPanitia(\'Anda sudah keluar.\')">Keluar</button></div>' +
                                                                 '</div>' +
                                                                 '<div id="panitiaBentrok"></div>' +
+                                                                '<div id="panitiaSalin"></div>' +
                                                                 accordion('accPanitia', 'users', 'Susunan Panitia', 'Nama panitia dan deskripsi tugas', 'panitiaForm', 'Pilih kegiatan terlebih dahulu.') +
                                                                 accordion('accTimeline', 'calendar', 'Atur Timeline', 'Jadwal, lokasi, dan pukul dari persiapan sampai selesai', 'timelineForm', 'Pilih kegiatan terlebih dahulu.') +
                                                                 accordionIsi('accPeserta', 'users', 'Peserta, Sertifikat, dan Narasumber', 'Jumlah peserta, status sertifikat, dan data narasumber',
@@ -5852,9 +5863,142 @@ function hapusNamaPanitia(i, k) {
                 chipsPanitia(i);
 }
 
+/* =====================================================
+            SALIN PENGATURAN DARI KEGIATAN LAIN
+            Untuk kegiatan yang berulang tiap tahun: panitia, timeline, serta peran peserta dan status sertifikat
+            disalin ke formulir kegiatan yang dipilih. Belum tersimpan sampai anggota menekan Simpan di tiap bagian.
+            Kegiatan barunya sendiri tetap dibuat di sheet KEGIATAN; data narasumber tidak ikut disalin.
+===================================================== */
+function namaInti(t) {
+                return String(t || '').toLowerCase().replace(/\b(19|20)\d{2}\b/g, ' ').replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+function infoKegiatanById(id) {
+                const pub = [window.dataInformasiKegiatan, window.dataKegiatanBeranda].reduce(function(h, l) {
+                                return h || (l || []).filter(function(k) { return String(k.id) === String(id); })[0] || null;
+                }, null) || {};
+                const adm = (window.daftarPanitia || []).filter(function(k) { return String(k.id) === String(id); })[0] || {};
+                return Object.assign({}, pub, adm);
+}
+
+function sumberSalinSaran(id) {
+                const t = infoKegiatanById(id), inti = namaInti(t.nama_kegiatan);
+                if (!inti) return null;
+                const lain = (window.daftarPanitia || []).filter(function(k) { return String(k.id) !== String(id) && namaInti(k.nama_kegiatan) === inti; });
+                lain.sort(function(a, b) { return String(b.tahun).localeCompare(String(a.tahun)); });
+                return lain.filter(function(k) { return String(k.tahun) < String(t.tahun); })[0] || lain[0] || null;
+}
+
+function renderSalinPanitia(id) {
+                const el = document.getElementById('panitiaSalin');
+                if (!el) return;
+                if (!id) { el.innerHTML = ''; return; }
+                const saran = sumberSalinSaran(id);
+                const daftar = (window.daftarPanitia || []).filter(function(k) { return String(k.id) !== String(id); });
+                const tahun = uniqueYears(daftar);
+                const opsi = tahun.map(function(t) {
+                                return '<optgroup label="' + escapeHtml(t) + '">' + daftar.filter(function(k) { return k.tahun === t; }).map(function(k) {
+                                                return '<option value="' + escapeHtml(k.id) + '"' + (saran && String(saran.id) === String(k.id) ? ' selected' : '') + '>' + escapeHtml(k.nama_kegiatan) + '</option>';
+                                }).join('') + '</optgroup>';
+                }).join('');
+                el.innerHTML = '<details class="salin-box"><summary>Salin pengaturan dari kegiatan lain' +
+                                (saran ? ' <span class="badge badge-proses">Ada kegiatan serupa tahun ' + escapeHtml(saran.tahun) + '</span>' : '') + '</summary>' +
+                                '<div class="salin-isi"><p class="result-info" style="margin:0 0 12px">Cocok untuk kegiatan yang berulang tiap tahun. Hasil salinan masuk ke formulir di bawah dan baru tersimpan setelah Anda menekan Simpan di tiap bagian. Data narasumber tidak ikut disalin.</p>' +
+                                '<label class="field-label" for="salinSumber">Salin dari</label>' +
+                                '<select id="salinSumber" class="select"><option value="">Pilih kegiatan sumber</option>' + opsi + '</select>' +
+                                '<div class="salin-cek"><label><input type="checkbox" id="salinPanitia" checked> Susunan panitia</label>' +
+                                '<label><input type="checkbox" id="salinTimeline" checked> Timeline (tanggal digeser mengikuti tanggal kegiatan ini)</label>' +
+                                '<label><input type="checkbox" id="salinPeserta" checked> Peran peserta dan status sertifikat</label></div>' +
+                                '<button type="button" class="btn" onclick="salinKeFormulir()">Salin ke formulir</button><div id="salinHasil"></div></div></details>';
+}
+
+function geserIso(iso, hari) {
+                const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || ''));
+                if (!m) return iso || '';
+                const t = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])) + hari * 86400000);
+                return t.getUTCFullYear() + '-' + ('0' + (t.getUTCMonth() + 1)).slice(-2) + '-' + ('0' + t.getUTCDate()).slice(-2);
+}
+
+function salinKeFormulir() {
+                const tujuan = document.getElementById('panitiaKegiatan').value;
+                const sumber = (document.getElementById('salinSumber') || {}).value;
+                if (!tujuan) { showToast('Pilih kegiatan tujuan terlebih dahulu.'); return; }
+                if (!sumber) { showToast('Pilih kegiatan sumber terlebih dahulu.'); return; }
+                function cek(id) { const e = document.getElementById(id); return !!(e && e.checked); }
+                const ikut = { panitia: cek('salinPanitia'), timeline: cek('salinTimeline'), peserta: cek('salinPeserta') };
+                if (!ikut.panitia && !ikut.timeline && !ikut.peserta) { showToast('Pilih minimal satu bagian yang disalin.'); return; }
+                const adaIsi = (ikut.timeline && (window.timelineItems || []).length > 0) ||
+                                (ikut.panitia && (window.pilihanPanitia || []).some(function(l) { return l && l.length; }));
+                if (adaIsi && !confirm('Isi yang sekarang ada di formulir akan diganti dengan salinan. Belum tersimpan sampai Anda menekan Simpan. Lanjutkan?')) return;
+
+                const hasil = document.getElementById('salinHasil');
+                hasil.innerHTML = '<p class="result-info" style="margin:12px 0 0">Menyalin...</p>';
+                const laporan = [];
+                let sisa = 0;
+                function selesai() {
+                                if (--sisa > 0) return;
+                                hasil.innerHTML = '<div class="note-box" style="margin-top:14px"><p><b>Hasil salinan</b></p><ul class="utq-ket">' +
+                                                laporan.map(function(x) { return '<li>' + escapeHtml(x) + '</li>'; }).join('') + '</ul>' +
+                                                '<p>Periksa isinya, lalu klik Simpan pada bagian yang bersangkutan.</p></div>';
+                }
+                function gagal(nama) { return function() { laporan.push(nama + ': gagal dimuat dari kegiatan sumber.'); selesai(); }; }
+
+                if (ikut.panitia) {
+                                sisa++;
+                                google.script.run.withSuccessHandler(function(r) {
+                                                if (!r || !r.ok || !window.formPanitia) { laporan.push('Susunan panitia: tidak bisa disalin (formulir belum siap).'); selesai(); return; }
+                                                let n = 0;
+                                                window.formPanitia.forEach(function(x, i) {
+                                                                const s = (r.data || []).filter(function(y) { return y.peran === x.peran; })[0];
+                                                                if (!s || (!(s.daftar_nama || []).length && !s.tugas)) return;
+                                                                window.pilihanPanitia[i] = (s.daftar_nama || []).slice();
+                                                                const t = document.getElementById('ptg' + i);
+                                                                if (t) t.value = s.tugas || '';
+                                                                chipsPanitia(i);
+                                                                n++;
+                                                });
+                                                laporan.push('Susunan panitia: ' + n + ' peran disalin.');
+                                                selesai();
+                                }).withFailureHandler(gagal('Susunan panitia')).ambilPanitiaForm(window.anggotaToken, sumber);
+                }
+                if (ikut.timeline) {
+                                sisa++;
+                                google.script.run.withSuccessHandler(function(r) {
+                                                if (!r || !r.ok) { laporan.push('Timeline: tidak bisa disalin.'); selesai(); return; }
+                                                const dari = tglRentangInformasi(infoKegiatanById(sumber).tanggal_pelaksanaan);
+                                                const ke = tglRentangInformasi(infoKegiatanById(tujuan).tanggal_pelaksanaan);
+                                                const geser = dari && ke ? selisihHariInformasi(dari.m, ke.m) : 0;
+                                                const jenis = window.timelineJenis || [];
+                                                window.timelineItems = (r.data || []).map(function(x) {
+                                                                const baku = jenis.indexOf(x.tahap) > -1;
+                                                                return { jenis: baku ? x.tahap : TL_LAINNYA, nama: baku ? '' : x.tahap, mulai: geserIso(x.mulai, geser), selesai: x.selesai ? geserIso(x.selesai, geser) : '',
+                                                                                lokasi: x.lokasi || '', jamMulai: x.jam_mulai || '', jamSelesai: x.jam_selesai || '' };
+                                                });
+                                                renderFormTimeline();
+                                                laporan.push('Timeline: ' + window.timelineItems.length + ' jadwal disalin' + (dari && ke
+                                                                ? ', tanggal digeser ' + (geser >= 0 ? '+' : '') + geser + ' hari mengikuti tanggal kegiatan ini.'
+                                                                : '. Tanggal belum disesuaikan karena tanggal pelaksanaan kegiatan ini atau sumbernya belum terbaca, jadi periksa semua tanggalnya.'));
+                                                selesai();
+                                }).withFailureHandler(gagal('Timeline')).ambilTimelineForm(window.anggotaToken, sumber);
+                }
+                if (ikut.peserta) {
+                                sisa++;
+                                google.script.run.withSuccessHandler(function(r) {
+                                                const d = (r && r.ok && r.data) || null;
+                                                const p = document.getElementById('psPeran'), s = document.getElementById('psSert');
+                                                if (!d || !p || !s) { laporan.push('Peserta dan sertifikat: tidak bisa disalin (formulir belum siap).'); selesai(); return; }
+                                                p.value = d.peran || '';
+                                                s.value = d.sertifikat === 'Ada' ? 'Ada' : 'Tidak';
+                                                laporan.push('Peserta dan sertifikat: peran dan status sertifikat disalin. Jumlah peserta SMA dan SMK tidak ikut, isi sesuai kegiatan ini.');
+                                                selesai();
+                                }).withFailureHandler(gagal('Peserta dan sertifikat')).ambilPesertaSertifikatForm(window.anggotaToken, sumber);
+                }
+}
+
 function muatFormPanitia() {
                 const id = document.getElementById('panitiaKegiatan').value;
                 periksaBentrokPanitia(id);
+                renderSalinPanitia(id);
                 muatFormTimeline(id);
                 muatFormNarasumber(id);
                 muatFormPeserta(id);
@@ -7938,6 +8082,107 @@ function utqRefreshStatus() {
         .getStatusUpdateTriwulan(window.anggotaToken);
 }
 
+/* ---------- Pratinjau baris yang akan berubah (data berbasis template) dan catatan di konfirmasi ---------- */
+function utqNorm(v) { return String(v === null || v === undefined ? '' : v).replace(/\s+/g, ' ').trim(); }
+
+// Membandingkan isi sheet sekarang dengan isi file. Kolom pertama dipakai sebagai kunci baris bila terisi dan tidak kembar.
+function utqHitungDiff(headerLama, barisLama, headerBaru, barisBaru) {
+    const kolom = (headerLama || []).map(utqNorm);
+    const idx = (headerBaru || []).map(function(h) { return utqNorm(h).toLowerCase(); });
+    const pos = kolom.map(function(h) { return idx.indexOf(h.toLowerCase()); });
+    const lama = (barisLama || []).map(function(r) { return kolom.map(function(_, c) { return utqNorm(r[c]); }); });
+    const baru = (barisBaru || []).map(function(r) { return kolom.map(function(_, c) { return pos[c] > -1 ? utqNorm(r[pos[c]]) : ''; }); });
+    const hasil = { ditambah: [], dihapus: [], diubah: [], tetap: 0 };
+    const ringkas = function(r) { return r.filter(Boolean).join(' | ').slice(0, 140); };
+    const unik = function(a) { return a.every(function(r) { return r[0] !== ''; }) && Object.keys(a.reduce(function(m, r) { m[r[0]] = 1; return m; }, {})).length === a.length; };
+    if (unik(lama) && unik(baru)) {
+        const pl = {}, pb = {};
+        lama.forEach(function(r) { pl[r[0]] = r; });
+        baru.forEach(function(r) { pb[r[0]] = r; });
+        baru.forEach(function(r) {
+            const o = pl[r[0]];
+            if (!o) { hasil.ditambah.push({ k: r[0], isi: ringkas(r) }); return; }
+            const beda = [];
+            kolom.forEach(function(nm, c) { if (o[c] !== r[c]) beda.push({ kolom: nm, lama: o[c], baru: r[c] }); });
+            if (beda.length) hasil.diubah.push({ k: r[0], beda: beda }); else hasil.tetap++;
+        });
+        lama.forEach(function(r) { if (!pb[r[0]]) hasil.dihapus.push({ k: r[0], isi: ringkas(r) }); });
+        return hasil;
+    }
+    const hitung = {};
+    lama.forEach(function(r) { const s = r.join('\u0001'); hitung[s] = (hitung[s] || 0) + 1; });
+    baru.forEach(function(r) {
+        const s = r.join('\u0001');
+        if (hitung[s] > 0) { hitung[s]--; hasil.tetap++; } else hasil.ditambah.push({ k: r.filter(Boolean).slice(0, 2).join(' | '), isi: ringkas(r) });
+    });
+    lama.forEach(function(r) {
+        const s = r.join('\u0001');
+        if (hitung[s] > 0) { hitung[s]--; hasil.dihapus.push({ k: r.filter(Boolean).slice(0, 2).join(' | '), isi: ringkas(r) }); }
+    });
+    return hasil;
+}
+
+function utqDiffHtml(h) {
+    const jml = h.ditambah.length + h.diubah.length + h.dihapus.length;
+    const ringkasan = '<p class="utq-diff-ring"><span class="badge badge-sudah">' + utqAngka(h.ditambah.length) + ' ditambah</span> ' +
+        '<span class="badge badge-proses">' + utqAngka(h.diubah.length) + ' diubah</span> ' +
+        '<span class="badge badge-galat">' + utqAngka(h.dihapus.length) + ' dihapus</span> ' +
+        '<span style="color:var(--muted)">' + utqAngka(h.tetap) + ' baris tidak berubah</span></p>';
+    if (!jml) return '<div class="utq-diff"><p><b>Pratinjau perubahan</b></p>' + ringkasan + '<p class="result-info" style="margin:0">Isi file sama dengan data yang sekarang, jadi tidak ada baris yang berubah.</p></div>';
+    const MAKS = 40;
+    const baris = []
+        .concat(h.diubah.map(function(x) { return { s: '<span class="badge badge-proses">Diubah</span>', k: x.k, t: x.beda.map(function(b) { return '<b>' + escapeHtml(b.kolom) + ':</b> ' + (escapeHtml(b.lama) || '<i>kosong</i>') + ' &rarr; ' + (escapeHtml(b.baru) || '<i>kosong</i>'); }).join('<br>') }; }))
+        .concat(h.ditambah.map(function(x) { return { s: '<span class="badge badge-sudah">Ditambah</span>', k: x.k, t: escapeHtml(x.isi) }; }))
+        .concat(h.dihapus.map(function(x) { return { s: '<span class="badge badge-galat">Dihapus</span>', k: x.k, t: escapeHtml(x.isi) }; }));
+    return '<div class="utq-diff"><p><b>Pratinjau perubahan</b></p>' + ringkasan +
+        '<div class="table-wrap"><table class="table"><thead><tr><th>Status</th><th>Baris</th><th>Perubahan</th></tr></thead><tbody>' +
+        baris.slice(0, MAKS).map(function(b) { return '<tr><td class="nowrap">' + b.s + '</td><td class="strong">' + escapeHtml(b.k) + '</td><td>' + b.t + '</td></tr>'; }).join('') +
+        '</tbody></table></div>' + (baris.length > MAKS ? '<p class="update-terbaru" style="margin:8px 0 0">Menampilkan ' + MAKS + ' dari ' + utqAngka(baris.length) + ' baris yang berubah.</p>' : '') + '</div>';
+}
+
+function utqMuatPratinjau(kode) {
+    const el = document.getElementById('utqDiff_' + kode);
+    const d = utqData(kode);
+    if (!el || !d.payload || !d.payload.tabs || !d.payload.tabs[0]) return;
+    function gambar() {
+        const t = d.payload.tabs[0];
+        el.innerHTML = utqDiffHtml(utqHitungDiff(d.tabLama.header, d.tabLama.rows, t.header, t.rows));
+    }
+    if (d.tabLama) { gambar(); return; }
+    el.innerHTML = '<p class="result-info" style="margin:10px 0 0">Menyiapkan pratinjau perubahan...</p>';
+    window.simakSenyap = true;
+    try {
+        google.script.run
+            .withSuccessHandler(function(r) {
+                const e2 = document.getElementById('utqDiff_' + kode);
+                if (!e2) return;
+                if (!r || !r.ok || !r.tab) { e2.innerHTML = '<p class="result-info" style="margin:10px 0 0">Pratinjau baris belum bisa dimuat. Anda tetap bisa menerapkan pembaruan.</p>'; return; }
+                d.tabLama = r.tab;
+                gambar();
+            })
+            .withFailureHandler(function() {
+                const e2 = document.getElementById('utqDiff_' + kode);
+                if (e2) e2.innerHTML = '<p class="result-info" style="margin:10px 0 0">Pratinjau baris belum bisa dimuat. Anda tetap bisa menerapkan pembaruan.</p>';
+            })
+            .ambilDataTemplateTriwulan(window.anggotaToken, kode);
+    } finally { window.simakSenyap = false; }
+}
+
+// Catatan di kotak konfirmasi: kapan data terakhir diperbarui dan apakah foto periode akan ditimpa.
+function utqCatatanKonfirmasi(daftarKode, per) {
+    const s = window.utq.status || {};
+    const semua = (s.items || []).concat(s.dapodik || []);
+    const item = daftarKode.map(function(k) { return semua.filter(function(it) { return it.kode === k; })[0]; }).filter(Boolean);
+    if (!item.length) return '';
+    const foto = (s.foto || []).filter(function(f) { return f.label === per; })[0];
+    const ditimpa = item.filter(function(it) { return foto && (foto.sumber || []).indexOf(it.label) > -1; }).map(function(it) { return it.label; });
+    return '<ul class="utq-catatan-k">' + item.map(function(it) {
+        return '<li><b>' + escapeHtml(it.label) + ':</b> ' + (it.terakhir
+            ? 'terakhir diperbarui ' + escapeHtml(it.terakhir.waktu) + (it.terakhir.periode ? ' (' + escapeHtml(it.terakhir.periode) + ')' : '')
+            : 'belum pernah tercatat diperbarui') + '</li>';
+    }).join('') + (ditimpa.length ? '<li class="utq-peringatan">Foto ' + escapeHtml(per) + ' sudah memuat ' + escapeHtml(ditimpa.join(', ')) + ' dan akan ditimpa.</li>' : '') + '</ul>';
+}
+
 /* ---------- Periode (wajib) dan foto data per periode ---------- */
 function utqOpsiPeriode() {
     const ro = ['', 'I', 'II', 'III', 'IV'];
@@ -8219,12 +8464,14 @@ function utqTampilLaporan(r, kode) {
         '<div class="utq-laporan">' +
         '<p style="margin:0 0 6px">' + utqLencanaStatus(x.status) + ' <span class="nowrap" style="margin-left:8px">' + utqAngka(x.barisLama) + ' &rarr; ' + utqAngka(x.barisBaru) + ' baris</span></p>' +
         (catatan ? '<ul class="utq-catatan">' + catatan + '</ul>' : '') +
+        ((UTQ_INFO[kode] || {}).file ? '' : '<div id="utqDiff_' + kode + '"></div>') +
         (ketBaris ? '<div class="note-box"><p><b>Keterangan data yang akan disimpan</b></p><ul class="utq-ket">' + ketBaris + '</ul></div>' : '') +
         '<div class="utq-aksi" id="utqAksi_' + kode + '">' +
             (bisa
                 ? '<button type="button" class="btn" onclick="utqMintaKonfirmasi(\'' + kode + '\')">Terapkan pembaruan</button>'
                 : '<p class="result-info" style="margin:0">Perbaiki kesalahan di file, lalu pilih file lagi.</p>') +
         '</div></div>');
+    if (!(UTQ_INFO[kode] || {}).file) utqMuatPratinjau(kode);
 }
 
 function utqMintaKonfirmasi(kode) {
@@ -8234,6 +8481,7 @@ function utqMintaKonfirmasi(kode) {
         '<div class="utq-konfirmasi"><p>' + (kode === 'DTP'
             ? '<b>Ganti seluruh data daya tampung SMA (periode ' + escapeHtml(per) + ')?</b> Isi lama sheet tidak hilang: disalin dulu ke cadangan tersembunyi, dan pembaruan dicatat di riwayat.'
             : '<b>Ganti isi data ini dan simpan sebagai foto ' + escapeHtml(per) + '?</b> Bila ' + escapeHtml(per) + ' sudah punya foto data ini, foto lamanya ditimpa. Isi lama sheet tidak hilang: disalin dulu ke cadangan tersembunyi, dan pembaruan dicatat di riwayat.') + '</p>' +
+        utqCatatanKonfirmasi([kode], per) +
         '<button type="button" class="btn" onclick="utqTerapkan(\'' + kode + '\')">Ya, ganti data</button> ' +
         '<button type="button" class="btn btn-ghost" onclick="utqTampilLaporan(utqData(\'' + kode + '\').laporan, \'' + kode + '\')">Batal</button></div>');
 }
@@ -8767,6 +9015,7 @@ function dpkMintaKonfirmasi() {
     if (!per) return;
     setHtml('dpkAksi',
         '<div class="utq-konfirmasi"><p><b>Perbarui ' + dipilih + ' data dari Dapodik dan simpan sebagai foto ' + escapeHtml(per) + '?</b> Bila ' + escapeHtml(per) + ' sudah punya foto data ini, foto lamanya ditimpa. Isi lama sheet tidak hilang: disalin dulu ke cadangan tersembunyi, dan pembaruan dicatat di riwayat dengan tanggal hari ini.</p>' +
+        utqCatatanKonfirmasi((window.utq.status.dapodik || []).map(function(it) { return it.kode; }), per) +
         '<button type="button" class="btn" onclick="dpkTerapkan()">Ya, perbarui data</button> ' +
         '<button type="button" class="btn btn-ghost" onclick="dpkTampilLaporan(window.dpk.laporan)">Batal</button></div>');
 }
