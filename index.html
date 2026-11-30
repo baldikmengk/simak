@@ -1727,6 +1727,21 @@ html:not([data-tema="gelap"]) .formasi-row { border-top-color: #d3dce7; }
 .tindak-item { padding: 9px 0; border-top: 1px solid var(--line); }
 .tindak-item:first-child { border-top: 0; }
 @media (max-width: 420px) { .dk-facts { grid-template-columns: minmax(0, 1fr); } }
+
+/* ANIMASI v53: indikator menu meluncur, bilah tumbuh, titik berdenyut (tingkat Hidup) */
+.nav-pill { transition: transform .42s var(--spring), width .3s var(--out), height .3s var(--out), opacity .2s !important; }
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes simakIsi { from { transform: scaleX(0); } }
+  @keyframes simakCincin { 0% { box-shadow: 0 0 0 0 currentColor; } 100% { box-shadow: 0 0 0 7px transparent; } }
+  .year-fill { transform-origin: left center; animation: simakIsi .9s var(--out) .45s both; }
+  .year-row:nth-child(2) .year-fill { animation-delay: .53s; }
+  .year-row:nth-child(3) .year-fill { animation-delay: .61s; }
+  .year-row:nth-child(4) .year-fill { animation-delay: .69s; }
+  .year-row:nth-child(5) .year-fill { animation-delay: .77s; }
+  .year-row:nth-child(n+6) .year-fill { animation-delay: .85s; }
+  .agenda-bar i { transform-origin: left center; animation: simakIsi .9s var(--out) .3s both; }
+  .hm-now::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 7px; border-radius: 50%; background: currentColor; vertical-align: 1px; animation: simakCincin 1.4s ease-out infinite; }
+}
 </style>
 </head>
 <body>
@@ -8984,7 +8999,7 @@ document.addEventListener('DOMContentLoaded', function() {
     if (!(to > 0) || to > 1e7) return;
     var sep = txt.indexOf('.') > -1;
     busy.add(el);
-    var t0 = performance.now(), dur = 600;
+    var t0 = performance.now(), dur = 1100;
     (function frame(now) {
       var p = Math.min(1, (now - t0) / dur);
       var v = p < 1 ? Math.round(to * (1 - Math.pow(1 - p, 3))) : to;
@@ -9213,6 +9228,57 @@ document.addEventListener('DOMContentLoaded', function() {
   try { google.script.run = rantai(google.script.run, null, null, undefined, false); } catch (e) { /* bila tidak bisa dibungkus, halaman tetap berjalan tanpa penanda */ }
 })();
 </script>
+
+<script>
+/* ANIMASI v53: pergantian menu "Berurutan" (elemen halaman muncul satu per satu) dan dashboard Beranda "Hidup".
+   Otomatis mati bila perangkat meminta gerakan dikurangi. */
+(function () {
+  var reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (reduce || !Element.prototype.animate) return;
+  var kunciTerakhir = '';
+  var WADAH = '.metrics, .agenda-grid, .dk-grid, .summary';
+
+  function masuk(el, delay) {
+    el.animate(
+      [{ opacity: 0, transform: 'translateY(14px)' }, { opacity: 1, transform: 'none' }],
+      { duration: 340, delay: delay, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'backwards' }
+    );
+  }
+
+  function animasiHalaman() {
+    var c = document.getElementById('content');
+    if (!c || !c.firstElementChild) return;
+    var kunci = (c.firstElementChild.textContent || '').trim().slice(0, 60);
+    if (kunci && kunci === kunciTerakhir) return;   // muat ulang halaman yang sama tidak diulang
+    kunciTerakhir = kunci;
+    var beranda = !!c.querySelector('#berandaPekan');
+    var daftar = [];
+    Array.prototype.forEach.call(c.children, function (el) {
+      if (el.matches(WADAH)) {
+        var jeda = beranda && el.matches('.metrics') ? 110 : 70;
+        Array.prototype.forEach.call(el.children, function (a) { daftar.push({ el: a, jeda: jeda }); });
+      } else {
+        daftar.push({ el: el, jeda: 70 });
+      }
+    });
+    var t = 0;
+    daftar.forEach(function (x) {
+      masuk(x.el, Math.min(t, 900));
+      t += x.jeda;
+    });
+  }
+
+  var asli = window.render;
+  if (typeof asli === 'function') {
+    window.render = function () {
+      var hasil = asli.apply(this, arguments);
+      animasiHalaman();
+      return hasil;
+    };
+  }
+})();
+</script>
+
 
 </body>
 </html>
