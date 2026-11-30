@@ -1728,6 +1728,11 @@ html:not([data-tema="gelap"]) .formasi-row { border-top-color: #d3dce7; }
 .tindak-item:first-child { border-top: 0; }
 @media (max-width: 420px) { .dk-facts { grid-template-columns: minmax(0, 1fr); } }
 
+.dua-kolom { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; margin-bottom: 18px; }
+.dua-kolom > .block { margin: 0; min-width: 0; }
+@media (max-width: 900px) { .dua-kolom { grid-template-columns: minmax(0, 1fr); } }
+.dua-kolom .stat-wrap { gap: 20px; }
+.dua-kolom .stat-right { min-width: 200px; }
 .stat-wrap { display: flex; align-items: center; gap: 28px; flex-wrap: wrap; margin-top: 16px; }
 .donut-box { position: relative; width: 156px; height: 156px; flex: none; }
 .donut { width: 100%; height: 100%; display: block; }
@@ -2118,14 +2123,16 @@ function showBeranda() {
                                                 '<div id="berandaPekan">' + skeleton(2, 'sk-row') + '</div>' +
                                 '</section>' +
 
-                                '<section class="block">' +
-                                                '<div class="block-head"><h2>Perlu ditindaklanjuti</h2></div>' +
+                                '<div class="dua-kolom">' +
+                                '<section class="panel panel-pad block">' +
+                                                '<h2 class="panel-title">Perlu ditindaklanjuti</h2>' +
+                                                '<p class="panel-sub">Jadwal bentrok, status belum diperbarui, dan data yang belum lengkap.</p>' +
                                                 '<div id="berandaTindak">' + skeleton(2, 'sk-row') + '</div>' +
                                 '</section>' +
 
                                 '<section class="panel panel-pad block">' +
                                                 '<h2 class="panel-title">Pelaksanaan kegiatan</h2>' +
-                                                '<p class="panel-sub">Ringkasan status dan jumlah kegiatan di setiap tahun.</p>' +
+                                                '<p class="panel-sub">Status pelaksanaan kegiatan, bisa dilihat per tahun.</p>' +
                                                 '<div class="stat-wrap">' +
                                                                 '<div class="donut-box" id="donutStatus"><div class="donut-sk"></div></div>' +
                                                                 '<div class="stat-right">' +
@@ -2138,8 +2145,8 @@ function showBeranda() {
                                                                                 '</div>' +
                                                                 '</div>' +
                                                 '</div>' +
-                                                '<div id="kegiatanTahunContainer" class="year-list">' + skeleton(3, 'sk-row') + '</div>' +
                                 '</section>' +
+                                '</div>' +
 
                                 '<section class="block">' +
                                                 '<div class="block-head"><h2>Akses cepat</h2></div>' +
@@ -9345,7 +9352,7 @@ document.addEventListener('DOMContentLoaded', function() {
   var reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
   if (reduce || !Element.prototype.animate) return;
   var kunciTerakhir = '';
-  var WADAH = '.metrics, .agenda-grid, .dk-grid, .summary';
+  var WADAH = '.metrics, .agenda-grid, .dk-grid, .dua-kolom, .summary';
 
   function masuk(el, delay) {
     el.animate(
