@@ -1731,7 +1731,8 @@ html:not([data-tema="gelap"]) .formasi-row { border-top-color: #d3dce7; }
 /* Kartu "Kegiatan minggu ini" dan "Kegiatan berikutnya": memakai gaya kartu yang sama dengan panel lain */
 .agenda-col { background: var(--glass); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); border: 1px solid var(--glass-edge); border-radius: var(--r-glass); box-shadow: var(--glass-shadow); padding: 22px 24px; }
 .agenda-col h3 { font-family: var(--display); font-size: 17px; font-weight: 600; color: var(--brand-deep); }
-.dua-kolom { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; margin-bottom: 18px; }
+.dua-kolom { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; margin: 0; }
+.block + .dua-kolom, .dua-kolom + .block { margin-top: 30px; }
 .dua-kolom > .block { margin: 0; min-width: 0; }
 @media (max-width: 900px) { .dua-kolom { grid-template-columns: minmax(0, 1fr); } }
 .dua-kolom .stat-wrap { gap: 20px; }
