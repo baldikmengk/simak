@@ -1728,6 +1728,24 @@ html:not([data-tema="gelap"]) .formasi-row { border-top-color: #d3dce7; }
 .tindak-item:first-child { border-top: 0; }
 @media (max-width: 420px) { .dk-facts { grid-template-columns: minmax(0, 1fr); } }
 
+.stat-wrap { display: flex; align-items: center; gap: 28px; flex-wrap: wrap; margin-top: 16px; }
+.donut-box { position: relative; width: 156px; height: 156px; flex: none; }
+.donut { width: 100%; height: 100%; display: block; }
+.dn-track { fill: none; stroke: var(--line); stroke-width: 18; }
+.dn { fill: none; stroke-width: 18; }
+.dn-sudah { stroke: #1f9d63; }
+.dn-proses { stroke: #e4a53a; }
+.dn-belum { stroke: #9fb0c4; }
+.donut-center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; pointer-events: none; }
+.donut-center b { font-family: var(--display); font-size: 28px; font-weight: 700; line-height: 1; color: var(--brand-deep); }
+.donut-center span { margin-top: 3px; font-size: 12px; color: var(--muted); }
+.donut-sk { width: 100%; height: 100%; border-radius: 50%; border: 18px solid var(--line); box-sizing: border-box; }
+.stat-right { flex: 1; min-width: 240px; }
+.chip-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.dn-chip { border: 1px solid var(--line); background: transparent; color: var(--muted); border-radius: 999px; padding: 4px 13px; font-size: 13px; font-weight: 600; cursor: pointer; transition: background .15s, color .15s, border-color .15s; }
+.dn-chip:hover { border-color: var(--brand); color: var(--brand-deep); }
+.dn-chip.on { background: var(--brand-soft); border-color: var(--brand); color: var(--brand-deep); }
+.stat-right .summary { margin-top: 14px; flex-direction: column; gap: 10px; }
 /* ANIMASI v53: indikator menu meluncur, bilah tumbuh, titik berdenyut (tingkat Hidup) */
 .nav-pill { transition: transform .42s var(--spring), width .3s var(--out), height .3s var(--out), opacity .2s !important; }
 @media (prefers-reduced-motion: no-preference) {
@@ -2108,11 +2126,17 @@ function showBeranda() {
                                 '<section class="panel panel-pad block">' +
                                                 '<h2 class="panel-title">Pelaksanaan kegiatan</h2>' +
                                                 '<p class="panel-sub">Ringkasan status dan jumlah kegiatan di setiap tahun.</p>' +
-                                                '<div class="summary">' +
-                                                                summaryItem('sudah', 'jumlahSudah', 'Sudah terlaksana') +
-                                                                summaryItem('proses', 'jumlahProses', 'Sedang berjalan') +
-                                                                summaryItem('belum', 'jumlahBelum', 'Belum terlaksana') +
-                                                                summaryItem('sertifikat', 'jumlahBersertifikat', 'Bersertifikat') +
+                                                '<div class="stat-wrap">' +
+                                                                '<div class="donut-box" id="donutStatus"><div class="donut-sk"></div></div>' +
+                                                                '<div class="stat-right">' +
+                                                                                '<div class="chip-row" id="donutTahun"></div>' +
+                                                                                '<div class="summary">' +
+                                                                                                summaryItem('sudah', 'jumlahSudah', 'Sudah terlaksana') +
+                                                                                                summaryItem('proses', 'jumlahProses', 'Sedang berjalan') +
+                                                                                                summaryItem('belum', 'jumlahBelum', 'Belum terlaksana') +
+                                                                                                summaryItem('sertifikat', 'jumlahBersertifikat', 'Bersertifikat') +
+                                                                                '</div>' +
+                                                                '</div>' +
                                                 '</div>' +
                                                 '<div id="kegiatanTahunContainer" class="year-list">' + skeleton(3, 'sk-row') + '</div>' +
                                 '</section>' +
@@ -2176,12 +2200,14 @@ function loadDashboardData() {
 
                                                 window.dataKegiatanBeranda = list;
                                                 renderKegiatanBerdasarkanTahun(list);
+                                                renderDonutBeranda(list);
                                                 renderPekanBeranda(list);
                                                 renderTindakBeranda(list);
                                 })
                                 .withFailureHandler(function(error) {
                                                 console.error('Gagal memuat kegiatan:', error);
                                                 setHtml('kegiatanTahunContainer', errorState('Data tahun belum bisa dimuat'));
+                                                setHtml('donutStatus', '');
                                                 setHtml('berandaPekan', errorState('Jadwal kegiatan belum bisa dimuat'));
                                                 setHtml('berandaTindak', errorState('Data kegiatan belum bisa dimuat'));
                                 })
@@ -2191,6 +2217,89 @@ function loadDashboardData() {
                                 .withSuccessHandler(function(data) { setText('jumlahDokumentasi', fmt(Number(data) || 0)); })
                                 .withFailureHandler(function(error) { console.error('Gagal memuat statistik arsip, foto, dan laporan:', error); })
                                 .getJumlahDokumentasi();
+}
+
+/* ---- Beranda: diagram lingkaran status pelaksanaan (bisa difilter per tahun) ---- */
+const DN_C = 2 * Math.PI * 54;
+
+function hitungStatusBeranda(list, tahun) {
+                const h = { sudah: 0, proses: 0, belum: 0, sertifikat: 0, total: 0 };
+                (list || []).forEach(function(item) {
+                                if (tahun !== 'semua' && String(item.tahun || '').trim() !== tahun) return;
+                                h[statusKey(item.status_pelaksanaan)]++;
+                                h.total++;
+                                if (String(item.status_sertifikat || '').trim().toLowerCase() === 'ada') h.sertifikat++;
+                });
+                return h;
+}
+
+function gambarDonut(f, total) {   // f = pecahan sudah, proses, belum (0 sampai 1)
+                let awal = 0;
+                ['dn1', 'dn2', 'dn3'].forEach(function(id, i) {
+                                const e = document.getElementById(id);
+                                if (!e) return;
+                                const panjang = Math.max(0, f[i]) * DN_C;
+                                e.setAttribute('stroke-dasharray', panjang + ' ' + (DN_C - panjang));
+                                e.setAttribute('transform', 'rotate(' + (-90 + awal * 360) + ' 70 70)');
+                                awal += f[i];
+                });
+                const t = document.getElementById('donutTotal');
+                if (t) t.textContent = fmt(Math.round(total));
+}
+
+function isiDonut(h, jeda) {
+                const d = window.donutBeranda;
+                if (!d) return;
+                clearTimeout(d.timer); cancelAnimationFrame(d.raf);
+                const ke = h.total ? [h.sudah / h.total, h.proses / h.total, h.belum / h.total] : [0, 0, 0];
+                const dari = d.f.slice(), totalDari = d.total;
+                const svg = document.getElementById('donutSvg');
+                if (svg) svg.setAttribute('aria-label', 'Status pelaksanaan: ' + h.sudah + ' sudah, ' + h.proses + ' proses, ' + h.belum + ' belum dari ' + h.total + ' kegiatan');
+                const kurangi = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+                function selesai() { d.f = ke; d.total = h.total; gambarDonut(ke, h.total); }
+                if (kurangi) { selesai(); return; }
+                d.timer = setTimeout(function() {
+                                const t0 = performance.now(), dur = 1000;
+                                (function frame(now) {
+                                                const p = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - p, 3);
+                                                gambarDonut([0, 1, 2].map(function(i) { return dari[i] + (ke[i] - dari[i]) * e; }), totalDari + (h.total - totalDari) * e);
+                                                if (p < 1) d.raf = requestAnimationFrame(frame); else selesai();
+                                })(t0);
+                }, jeda || 0);
+}
+
+function renderDonutBeranda(list) {
+                const box = document.getElementById('donutStatus');
+                if (!box) return;
+                box.innerHTML = '<svg id="donutSvg" class="donut" viewBox="0 0 140 140" role="img" aria-label="Status pelaksanaan kegiatan">' +
+                                '<circle class="dn-track" cx="70" cy="70" r="54"></circle>' +
+                                '<circle id="dn1" class="dn dn-sudah" cx="70" cy="70" r="54" stroke-dasharray="0 ' + DN_C + '"></circle>' +
+                                '<circle id="dn2" class="dn dn-proses" cx="70" cy="70" r="54" stroke-dasharray="0 ' + DN_C + '"></circle>' +
+                                '<circle id="dn3" class="dn dn-belum" cx="70" cy="70" r="54" stroke-dasharray="0 ' + DN_C + '"></circle></svg>' +
+                                '<div class="donut-center"><b id="donutTotal">0</b><span>kegiatan</span></div>';
+                window.donutBeranda = { list: list || [], tahun: 'semua', f: [0, 0, 0], total: 0, timer: 0, raf: 0 };
+                const tahun = uniqueYears(list).slice(0, 6);
+                setHtml('donutTahun', ['semua'].concat(tahun).map(function(t) {
+                                return '<button type="button" class="dn-chip' + (t === 'semua' ? ' on' : '') + '" data-tahun="' + escapeHtml(t) + '" aria-pressed="' + (t === 'semua') + '" onclick="pilihTahunDonut(this.dataset.tahun)">' + (t === 'semua' ? 'Semua tahun' : escapeHtml(t)) + '</button>';
+                }).join(''));
+                isiDonut(hitungStatusBeranda(list, 'semua'), 450);
+}
+
+function pilihTahunDonut(tahun) {
+                const d = window.donutBeranda;
+                if (!d) return;
+                d.tahun = tahun;
+                document.querySelectorAll('#donutTahun .dn-chip').forEach(function(b) {
+                                const aktif = b.dataset.tahun === tahun;
+                                b.classList.toggle('on', aktif);
+                                b.setAttribute('aria-pressed', aktif ? 'true' : 'false');
+                });
+                const h = hitungStatusBeranda(d.list, tahun);
+                setText('jumlahSudah', fmt(h.sudah));
+                setText('jumlahProses', fmt(h.proses));
+                setText('jumlahBelum', fmt(h.belum));
+                setText('jumlahBersertifikat', fmt(h.sertifikat));
+                isiDonut(h, 0);
 }
 
 /* ---- Beranda: kegiatan pekan ini, kegiatan berikutnya (hitung mundur), dan yang perlu ditindaklanjuti ----
