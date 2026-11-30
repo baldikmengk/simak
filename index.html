@@ -1737,6 +1737,33 @@ html:not([data-tema="gelap"]) .formasi-row { border-top-color: #d3dce7; }
 @media (max-width: 900px) { .dua-kolom { grid-template-columns: minmax(0, 1fr); } }
 .dua-kolom .stat-wrap { gap: 20px; }
 .dua-kolom .stat-right { min-width: 200px; }
+.kt { flex: none; width: 62px; border-radius: 12px; overflow: hidden; border: 1px solid var(--line); background: var(--surface); text-align: center; font-family: var(--display); }
+.kt-bd { font-size: 10px; font-weight: 700; letter-spacing: .07em; padding: 3px 0; white-space: nowrap; }
+.kt-by { padding: 6px 2px 7px; line-height: 1.05; }
+.kt-by b { display: block; font-size: 20px; font-weight: 700; color: var(--ink); white-space: nowrap; }
+.kt-by small { display: block; margin-top: 2px; font-size: 10px; font-weight: 500; color: var(--muted); white-space: nowrap; }
+.kt-rg .kt-by b { font-size: 16px; }
+.kt-dua .kt-by { padding: 4px 2px; }
+.kt-dua .kt-by b { font-size: 13px; }
+.kt-dua .kt-sep { height: 1px; background: var(--line); }
+.kt-sudah .kt-bd { background: color-mix(in srgb, #1f9d63 18%, transparent); color: #17874f; }
+.kt-proses .kt-bd { background: color-mix(in srgb, #e4a53a 24%, transparent); color: #a8700d; }
+.kt-belum .kt-bd { background: var(--brand-soft); color: var(--brand-deep); }
+.kt-kosong .kt-bd { background: var(--paper); color: var(--muted); }
+.kt-lg { width: 96px; border-radius: 16px; }
+.kt-lg .kt-bd { font-size: 12px; padding: 5px 0; }
+.kt-lg .kt-by { padding: 9px 3px 10px; }
+.kt-lg .kt-by b { font-size: 32px; }
+.kt-lg.kt-rg .kt-by b { font-size: 23px; }
+.kt-lg.kt-dua .kt-by b { font-size: 19px; }
+.kt-lg .kt-by small { font-size: 12px; margin-top: 3px; }
+.ik-b { padding-left: 16px; }
+.tindak-item { display: flex; align-items: center; gap: 12px; }
+.tindak-teks { min-width: 0; }
+.agenda-item { align-items: center; }
+.dk-tgl { display: flex; align-items: center; gap: 16px; margin-bottom: 18px; padding-bottom: 18px; border-bottom: 1px solid var(--line); }
+.dk-tgl-l { font-size: 12.5px; color: var(--muted); }
+.dk-tgl-v { margin-top: 2px; font-size: 16px; font-weight: 600; color: var(--ink); }
 .stat-wrap { display: flex; align-items: center; gap: 28px; flex-wrap: wrap; margin-top: 16px; }
 .donut-box { position: relative; width: 156px; height: 156px; flex: none; }
 .donut { width: 100%; height: 100%; display: block; }
@@ -2315,6 +2342,51 @@ function pilihTahunDonut(tahun) {
                 isiDonut(h, 0);
 }
 
+/* ---- Kotak tanggal bergaya kalender (pita bulan + angka tanggal), warna pita mengikuti status kegiatan ---- */
+const HARI_PANJANG = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+const HARI_PENDEK = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];
+
+function namaHariAngka(n, pendek) {
+                const d = new Date(Date.UTC(Math.floor(n / 10000), Math.floor(n / 100) % 100 - 1, n % 100)).getUTCDay();
+                return (pendek ? HARI_PENDEK : HARI_PANJANG)[d];
+}
+
+// o: { r: {m, s}, dua: [tanggal...], bulan, kelas: sudah|proses|belum, besar }
+function kotakTanggal(o) {
+                const kelas = o.kelas || 'belum';
+                const lg = o.besar ? ' kt-lg' : '';
+                function bungkus(tambahan, pita, isi) {
+                                return '<div class="kt kt-' + kelas + tambahan + lg + '" aria-hidden="true"><div class="kt-bd">' + pita + '</div>' + isi + '</div>';
+                }
+                if (o.dua) {   // dua tanggal terpisah dalam satu bulan, mis. "22 & 29 Juli 2026"
+                                const h = o.dua;
+                                const isi = h.length <= 2 ? h.join(' & ') : h[0] + '...' + h[h.length - 1];
+                                return bungkus(' kt-rg', BLN_BERANDA[o.bulan - 1], '<div class="kt-by"><b>' + isi + '</b><small>' + h.length + ' hari</small></div>');
+                }
+                const r = o.r;
+                if (!r) return bungkus(' kt-kosong', 'TGL', '<div class="kt-by"><b>-</b></div>');
+                const a = String(r.m), z = String(r.s);
+                const da = Number(a.slice(6, 8)), dz = Number(z.slice(6, 8)), ba = Number(a.slice(4, 6)), bz = Number(z.slice(4, 6));
+                if (r.m === r.s) {
+                                return bungkus('', BLN_BERANDA[ba - 1], '<div class="kt-by"><b>' + da + '</b><small>' + namaHariAngka(r.m) + '</small></div>');
+                }
+                if (ba === bz && a.slice(0, 4) === z.slice(0, 4)) {
+                                return bungkus(' kt-rg', BLN_BERANDA[ba - 1], '<div class="kt-by"><b>' + da + '-' + dz + '</b><small>' + namaHariAngka(r.m, true) + ' - ' + namaHariAngka(r.s, true) + '</small></div>');
+                }
+                return bungkus(' kt-dua', BLN_BERANDA[ba - 1] + ' - ' + BLN_BERANDA[bz - 1],
+                                '<div class="kt-by"><b>' + da + ' ' + BLN_BERANDA[ba - 1] + '</b></div><div class="kt-sep"></div><div class="kt-by"><b>' + dz + ' ' + BLN_BERANDA[bz - 1] + '</b></div>');
+}
+
+function kotakKegiatan(item, besar) {
+                const kelas = statusKey(item.status_pelaksanaan);
+                const t = String(item.tanggal_pelaksanaan || '').toLowerCase();
+                const m = /^\s*(\d{1,2}(?:\s*(?:&|dan|,)\s*\d{1,2})+)\s+([a-z]+)/.exec(t);
+                if (m && INFO_BULAN[m[2]]) {
+                                return kotakTanggal({ dua: m[1].split(/\s*(?:&|dan|,)\s*/).map(Number), bulan: INFO_BULAN[m[2]], kelas: kelas, besar: besar });
+                }
+                return kotakTanggal({ r: tglRentangInformasi(item.tanggal_pelaksanaan), kelas: kelas, besar: besar });
+}
+
 /* ---- Beranda: kegiatan pekan ini, kegiatan berikutnya (hitung mundur), dan yang perlu ditindaklanjuti ----
    Tanggal dibaca dari "tanggal pelaksanaan" tiap kegiatan; kegiatan yang tanggalnya tidak terbaca dilewati. */
 const BLN_BERANDA = ['JAN', 'FEB', 'MAR', 'APR', 'MEI', 'JUN', 'JUL', 'AGU', 'SEP', 'OKT', 'NOV', 'DES'];
@@ -2382,7 +2454,7 @@ function renderPekanBeranda(list) {
                                 let hm = hitungMundurBeranda(x.r, hari);
                                 if (hm.k === 'done' && statusKey(x.k.status_pelaksanaan) !== 'sudah') hm = { t: 'Sudah lewat, status belum "Sudah"', k: 'soon' };
                                 const s = String(x.r.m);
-                                return '<div class="agenda-item"><div class="agenda-tgl"><b>' + Number(s.slice(6, 8)) + '</b><small>' + BLN_BERANDA[Number(s.slice(4, 6)) - 1] + '</small></div>' +
+                                return '<div class="agenda-item">' + kotakKegiatan(x.k) +
                                                 '<div class="agenda-isi">' + linkKegiatanBeranda(x.k) +
                                                 '<div class="agenda-meta">' + escapeHtml(x.k.tanggal_pelaksanaan || '') + (x.k.lokasi ? ' | ' + escapeHtml(x.k.lokasi) : '') + '</div>' +
                                                 timeline(x) +
@@ -2533,14 +2605,14 @@ function gambarTindakBeranda() {
                                                 '</div></details>';
                 }
                 function baris(x, ket) {
-                                return '<div class="tindak-item">' + linkKegiatanBeranda(x.k) + '<div class="agenda-meta">' + ket + '</div></div>';
+                                return '<div class="tindak-item">' + kotakKegiatan(x.k) + '<div class="tindak-teks">' + linkKegiatanBeranda(x.k) + '<div class="agenda-meta">' + ket + '</div></div></div>';
                 }
                 function lalu(x) { return x.lalu === 0 ? 'berakhir hari ini' : 'berakhir ' + x.lalu + ' hari lalu'; }
                 const hari = angkaHariIni();
                 const html =
                                 grup('danger', 'Jadwal bentrok (PIC atau lokasi sama)', t.bentrok || [], function(x) {
-                                                return '<div class="tindak-item">' + linkKegiatanBeranda(x.a) + ' <span class="bentrok-vs">dan</span> ' + linkKegiatanBeranda(x.b) +
-                                                                '<div class="agenda-meta">' + escapeHtml(x.alasan.join(' | ')) + ' | tanggal beririsan ' + escapeHtml(rentangBentrok(x)) + '</div></div>';
+                                                return '<div class="tindak-item">' + kotakTanggal({ r: { m: x.dari, s: x.sampai }, kelas: 'proses' }) + '<div class="tindak-teks">' + linkKegiatanBeranda(x.a) + ' <span class="bentrok-vs">dan</span> ' + linkKegiatanBeranda(x.b) +
+                                                                '<div class="agenda-meta">' + escapeHtml(x.alasan.join(' | ')) + ' | tanggal beririsan ' + escapeHtml(rentangBentrok(x)) + '</div></div></div>';
                                 }) +
                                 grup('danger', 'Sudah lewat, status belum "Sudah"', t.terlambat, function(x) {
                                                 return baris(x, escapeHtml(x.k.tanggal_pelaksanaan || '') + ' | ' + lalu(x) + ' | status: ' + (statusKey(x.k.status_pelaksanaan) === 'proses' ? 'Proses' : 'Belum'));
@@ -6401,6 +6473,19 @@ function loginCeklist() {
                                 .masukAnggota(pw);
 }
 
+// Kotak tanggal besar + tanggal lengkap + hitung mundur di bagian atas kartu informasi.
+function tanggalDetailHtml(k) {
+                const r = tglRentangInformasi(k.tanggal_pelaksanaan);
+                let hm = '';
+                if (r) {
+                                let h = hitungMundurBeranda(r, angkaHariIni());
+                                if (h.k === 'done' && statusKey(k.status_pelaksanaan) !== 'sudah') h = { t: 'Sudah lewat, status belum "Sudah"', k: 'soon' };
+                                hm = '<span class="hm hm-' + h.k + '">' + escapeHtml(h.t) + '</span>';
+                }
+                return '<div class="dk-tgl">' + kotakKegiatan(k, true) +
+                                '<div><div class="dk-tgl-l">Tanggal pelaksanaan</div><div class="dk-tgl-v">' + escapeHtml(k.tanggal_pelaksanaan || '-') + '</div>' + hm + '</div></div>';
+}
+
 function showDetailKegiatan(id) {
                 setActiveMenu('informasi');
                 const k = (window.dataInformasiKegiatan || []).filter(function(x) { return String(x.id) === String(id); })[0];
@@ -6409,12 +6494,11 @@ function showDetailKegiatan(id) {
                                 pageHead(escapeHtml(k.nama_kegiatan || 'Detail kegiatan'), 'Detail kegiatan tahun ' + escapeHtml(k.tahun || '')) +
                                 '<p><button type="button" class="btn btn-ghost btn-sm" onclick="go(\'informasi\')">Kembali ke daftar</button></p>' +
                                 '<div class="dk-grid">' +
-                                '<article class="detail-card dk-card"><h2 class="panel-title dk-title">Informasi kegiatan</h2><dl class="facts dk-facts">' +
+                                '<article class="detail-card dk-card"><h2 class="panel-title dk-title">Informasi kegiatan</h2>' + tanggalDetailHtml(k) + '<dl class="facts dk-facts">' +
                                                 factItem('PIC', escapeHtml(k.pic || '-')) +
                                                 factItem('Angkas', escapeHtml(k.angkas || '-')) +
-                                                factItem('Tanggal pelaksanaan', escapeHtml(k.tanggal_pelaksanaan || '-')) +
                                                 factItem('Waktu', '<span id="waktuFakta" data-kid="' + escapeHtml(k.id) + '"><span style="color:var(--muted)">...</span></span>') +
-                                                factItemLebar('Lokasi', escapeHtml(k.lokasi || '-')) +
+                                                factItem('Lokasi', escapeHtml(k.lokasi || '-')) +
                                                 factItem('Status', '<span id="statusKegiatan">' + badgeStatus(k.status_pelaksanaan) + '</span>') +
                                                 factItem('Sertifikat', certBadge(k.status_sertifikat)) +
                                                 factItemLebar('Peserta', pesertaHtml(k.id)) +
@@ -7019,7 +7103,7 @@ function renderTabelInformasi(data, opsi) {
                         if (tanda && idTarget === null) idTarget = String(item.id);
                         return '<div class="ik-row' + (tanda && String(item.id) === idTarget ? ' ik-target' : '') + '" data-id="' + escapeHtml(item.id) + '">' +
                                 '<button type="button" class="ik-h" aria-expanded="false" onclick="infoToggle(this.parentNode.dataset.id)">' +
-                                        '<span class="ik-no">' + (index + 1) + '</span>' +
+                                        kotakKegiatan(item) +
                                         '<span class="ik-nm"><b>' + escapeHtml(item.nama_kegiatan || '-') + '</b>' +
                                                 '<small>' + escapeHtml(item.tanggal_pelaksanaan || '-') + (item.pic ? ' &middot; PIC: ' + escapeHtml(item.pic) : '') +
                                                         (String(item.angkas || '').trim() ? ' &middot; Angkas: ' + escapeHtml(item.angkas) : '') +
