@@ -8295,6 +8295,76 @@ function cetakDokumen(judul, css, isi, fontJawa, selesai) {
   showToast('Di dialog cetak, pilih "Simpan sebagai PDF".');
 }
 
+// Unduh PDF langsung (tanpa dialog cetak). Halaman dirender di iframe tersembunyi selebar A4, lalu dipotong per halaman A4.
+// tepiMm = margin isi dalam mm (0 untuk konsep sertifikat, 14 untuk daftar peserta).
+const HTML2CANVAS_URL = 'https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js';
+
+function muatHtml2canvas(onReady, onError) {
+  if (window.html2canvas) { onReady(); return; }
+  const sc = document.createElement('script');
+  sc.src = HTML2CANVAS_URL;
+  sc.onload = function() { onReady(); };
+  sc.onerror = onError;
+  document.head.appendChild(sc);
+}
+
+function unduhPdfLangsung(judul, css, isi, fontJawa, tepiMm) {
+  const gagal = function() { showToast('PDF belum bisa dibuat. Periksa sambungan internet lalu coba lagi.'); };
+  showToast('Menyiapkan PDF...');
+  muatPdf(function() {
+    muatHtml2canvas(function() {
+      const doc = '<!doctype html><html lang="id"><head><meta charset="utf-8"><title>' + escapeHtml(judul) + '</title>' +
+        (fontJawa ? '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+Javanese&display=block">' : '') +
+        '<style>html,body{margin:0;background:#fff}body{box-sizing:border-box;padding:' + (tepiMm || 0) + 'mm}' + css + '</style></head><body>' +
+        isi + '</body></html>';
+      const f = document.createElement('iframe');
+      f.setAttribute('aria-hidden', 'true');
+      f.style.cssText = 'position:fixed;left:-10000px;top:0;width:794px;height:1123px;border:0';
+      let selesai = false;
+      const bersih = function() { if (f.parentNode) f.parentNode.removeChild(f); };
+      f.onload = function() {
+        const w = f.contentWindow;
+        const tunggu = [];
+        try { if (fontJawa) tunggu.push(w.document.fonts.load('16px "Noto Sans Javanese"', fontJawa)); } catch (e) { /* lanjut tanpa font */ }
+        Array.prototype.forEach.call(w.document.images, function(im) { if (im.decode) tunggu.push(im.decode().catch(function() { /* gambar rusak dilewati */ })); });
+        Promise.race([Promise.all(tunggu), new Promise(function(r) { setTimeout(r, 3500); })])
+          .then(function() {
+            return window.html2canvas(w.document.body, { scale: 2, useCORS: true, backgroundColor: '#ffffff', width: 794, windowWidth: 794, logging: false });
+          })
+          .then(function(canvas) {
+            simpanCanvasPdf(canvas, judul);
+            bersih();
+          })
+          .catch(function(err) {
+            console.error(err);
+            bersih();
+            if (!selesai) showToast('PDF belum bisa dibuat. Coba lagi.');
+            selesai = true;
+          });
+      };
+      document.body.appendChild(f);
+      f.srcdoc = doc;
+    }, gagal);
+  }, gagal);
+}
+
+function simpanCanvasPdf(canvas, judul) {
+  const pdf = new window.jspdf.jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  const pxPerMm = canvas.width / 210;
+  const halaman = Math.floor(297 * pxPerMm);
+  for (let y = 0, n = 0; y < canvas.height; y += halaman, n++) {
+    const h = Math.min(halaman, canvas.height - y);
+    const pc = document.createElement('canvas');
+    pc.width = canvas.width;
+    pc.height = h;
+    pc.getContext('2d').drawImage(canvas, 0, y, canvas.width, h, 0, 0, canvas.width, h);
+    if (n > 0) pdf.addPage();
+    pdf.addImage(pc.toDataURL('image/jpeg', 0.95), 'JPEG', 0, 0, 210, h / pxPerMm);
+  }
+  pdf.save(judul + '.pdf');
+  showToast('PDF diunduh.');
+}
+
 // Konsep sertifikat satu halaman. ganti = { nomor, tanggal } bila memakai nomor dan tanggal yang belum tersimpan.
 function unduhKonsepPdf(ganti) {
   const x0 = sertCari(window.sertKonsepId);
@@ -8302,7 +8372,7 @@ function unduhKonsepPdf(ganti) {
   if (!x0 || !k) return;
   const x = ganti && ganti.nomor ? Object.assign({}, x0, { nomor: ganti.nomor, tanggal: ganti.tanggal }) : x0;
   sertSiapkanTampilan();
-  cetakDokumen('Konsep sertifikat - ' + namaFileAman(x.nama_kegiatan), SERT_CSS_CETAK, htmlSertifikatA4(k, x, true, {}), k.jawa || SERT_TETAP.jawaAwal);
+  unduhPdfLangsung('Konsep sertifikat - ' + namaFileAman(x.nama_kegiatan), SERT_CSS_CETAK, htmlSertifikatA4(k, x, true, {}), k.jawa || SERT_TETAP.jawaAwal, 0);
 }
 
 function htmlDaftarPesertaPdf(x, label, baris) {
@@ -8328,7 +8398,7 @@ function unduhDaftarPesertaPdf() {
     .withSuccessHandler(function(r) {
       if (!r || !r.ok) { if (!sertSesiHabis(r)) showToast((r && r.msg) || 'Daftar peserta belum bisa dimuat.'); return; }
       if (!r.baris.length) { showToast('Daftar peserta masih kosong.'); return; }
-      cetakDokumen('Daftar penerima - ' + namaFileAman(x.nama_kegiatan), SERT_CSS_DAFTAR, htmlDaftarPesertaPdf(x, r.label, r.baris), '');
+      unduhPdfLangsung('Daftar penerima - ' + namaFileAman(x.nama_kegiatan), SERT_CSS_DAFTAR, htmlDaftarPesertaPdf(x, r.label, r.baris), '', 14);
     })
     .withFailureHandler(function() { showToast('Gagal terhubung. Coba lagi.'); })
     .ambilPenerimaSertifikat(window.anggotaToken, window.sertKonsepId);
@@ -8574,6 +8644,14 @@ function pilihFilePenerima(input) {
 }
 
 // Mencari baris judul (5 baris pertama), memetakan kolom menurut nama, memeriksa tiap baris.
+// Sama dengan sertIsiPanjang_ di server: NISN 10 digit, NIK 16, NIP 18; nol di depan yang hilang dilengkapi.
+function sertIsiPanjangKlien_(angka, labelKunci) {
+  const l = String(labelKunci || '').trim().toLowerCase();
+  const p = l === 'nisn' ? 10 : l === 'nik' ? 16 : l === 'nip' ? 18 : 0;
+  if (p && /^\d+$/.test(angka) && angka.length < p) return ('0'.repeat(p) + angka).slice(-p);
+  return angka;
+}
+
 function sertProsesImpor(rows, label, kunci) {
   const norm = function(s) { return String(s === null || s === undefined ? '' : s).replace(/\s+/g, ' ').trim().toLowerCase(); };
   let hdr = -1, peta = [];
@@ -8597,7 +8675,7 @@ function sertProsesImpor(rows, label, kunci) {
     const no = i + 1;
     const kosong = label.filter(function(l, j) { return !v[j]; });
     if (kosong.length) { galat.push('Baris ' + no + ': ' + kosong.join(', ') + ' belum diisi.'); continue; }
-    const angka = v[ik].replace(/\s+/g, '');
+    const angka = sertIsiPanjangKlien_(v[ik].replace(/\s+/g, ''), kunci);
     if (/e[+\-]?\d/i.test(angka) && /^[\d.,]+e/i.test(angka)) { galat.push('Baris ' + no + ': ' + kunci + ' berubah menjadi angka ilmiah (' + v[ik] + '). Ubah kolom menjadi Teks lalu ketik ulang nomornya.'); continue; }
     if (!/^\d{5,25}$/.test(angka)) { galat.push('Baris ' + no + ': ' + kunci + ' harus berupa angka 5 sampai 25 digit.'); continue; }
     v[ik] = angka;
