@@ -8562,12 +8562,23 @@ function sertPenerimaRender() {
   } else {
     const buka = x.form_buka === 'Ya';
     const tautan = sertLinkFormulir(x.kode_isi);
+    setTimeout(function() { sertPasangQr(tautan, 'sertQrBox'); sertPasangQr(sertLinkCari(), 'sertQrCari'); }, 0);
     isi =
       '<p class="result-info" style="margin:0 0 10px">Untuk kegiatan yang datanya diisi sendiri oleh peserta (mis. sosialisasi). Bagikan tautan formulir; setiap kiriman langsung masuk ke daftar penerima. Tutup formulir bila pendaftaran selesai.</p>' +
       '<label class="field-label" for="sertTautan">Tautan formulir untuk peserta</label>' +
       '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px">' +
         '<input type="text" id="sertTautan" class="input" style="flex:1;min-width:220px" readonly value="' + escapeHtml(tautan) + '" onfocus="this.select()">' +
         '<button type="button" class="btn btn-ghost" onclick="salinTautanFormulir()">Salin tautan</button>' +
+      '</div>' +
+      '<label class="field-label" for="sertTautanCari">Tautan unduh sertifikat (untuk peserta setelah terbit)</label>' +
+      '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px">' +
+        '<input type="text" id="sertTautanCari" class="input" style="flex:1;min-width:220px" readonly value="' + escapeHtml(sertLinkCari()) + '" onfocus="this.select()">' +
+        '<button type="button" class="btn btn-ghost" onclick="salinTautanCari()">Salin tautan</button>' +
+      '</div>' +
+      '<div style="display:flex;gap:16px;flex-wrap:wrap;align-items:center;margin-bottom:12px">' +
+        '<div style="text-align:center"><div class="field-label" style="margin-bottom:4px">Formulir isi data</div><div id="sertQrBox" style="width:132px;height:132px;background:#fff;border:1px solid #ddd;border-radius:8px;display:flex;align-items:center;justify-content:center"></div></div>' +
+        '<div style="text-align:center"><div class="field-label" style="margin-bottom:4px">Unduh sertifikat</div><div id="sertQrCari" style="width:132px;height:132px;background:#fff;border:1px solid #ddd;border-radius:8px;display:flex;align-items:center;justify-content:center"></div></div>' +
+        '<div style="display:flex;flex-direction:column;gap:8px;max-width:340px"><p class="result-info" style="margin:0">Barcode dan tautan ini bisa dibagikan. Unduh PDF berisi tautan dan barcode untuk diteruskan lewat WhatsApp atau grup.</p><div><button type="button" class="btn" onclick="unduhPdfFormulirMandiri()">Unduh PDF tautan &amp; barcode</button></div></div>' +
       '</div>' +
       '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px">' +
         '<span class="badge ' + (buka ? 'badge-sudah' : 'badge-belum') + '">Formulir ' + (buka ? 'dibuka' : 'ditutup') + '</span>' +
@@ -8615,6 +8626,106 @@ function bukaTutupFormulir(buka) {
     })
     .withFailureHandler(function() { showToast('Gagal terhubung. Coba lagi.'); })
     .simpanSumberSertifikat(window.anggotaToken, window.sertKonsepId, { sumber: 'Mandiri', buka: buka ? 'Ya' : 'Tidak' });
+}
+
+// ---- Barcode dan PDF tautan formulir isi mandiri ----
+const QRCODE_URL = 'https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js';
+
+function muatQrCode(onReady, onError) {
+  if (window.QRCode) { onReady(); return; }
+  const sc = document.createElement('script');
+  sc.src = QRCODE_URL;
+  sc.onload = function() { onReady(); };
+  sc.onerror = onError;
+  document.head.appendChild(sc);
+}
+
+// Membuat barcode (data URL PNG) dari tautan. Dipakai untuk tampilan dan PDF.
+function buatBarcodeDataUrl(teks, ukuran, cb) {
+  const tmp = document.createElement('div');
+  tmp.style.cssText = 'position:fixed;left:-10000px;top:0';
+  document.body.appendChild(tmp);
+  new window.QRCode(tmp, { text: teks, width: ukuran, height: ukuran, correctLevel: window.QRCode.CorrectLevel.M });
+  let url = '';
+  const cv = tmp.querySelector('canvas');
+  if (cv) url = cv.toDataURL('image/png');
+  else { const im = tmp.querySelector('img'); if (im) url = im.src; }
+  document.body.removeChild(tmp);
+  cb(url);
+}
+
+function sertPasangQr(tautan, idBox) {
+  const box = document.getElementById(idBox || 'sertQrBox');
+  if (!box) return;
+  muatQrCode(function() {
+    box.innerHTML = '';
+    new window.QRCode(box, { text: tautan, width: 120, height: 120, correctLevel: window.QRCode.CorrectLevel.M });
+  }, function() { box.textContent = 'Barcode belum bisa dimuat.'; });
+}
+
+// Alamat halaman SIMAK tanpa tanda #. Dipakai untuk tautan formulir dan tautan unduh sertifikat.
+function sertDasarLink() {
+  return (SERT_LINK_FORM || (location.origin + location.pathname)).replace(/#.*$/, '');
+}
+
+// Tautan halaman pencarian/unduh sertifikat untuk umum (dibuka langsung lewat #sertifikat).
+function sertLinkCari() {
+  return sertDasarLink() + '#sertifikat';
+}
+
+function salinTautanCari() {
+  const el = document.getElementById('sertTautanCari');
+  if (!el) return;
+  const selesai = function() { showToast('Tautan disalin.'); };
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(el.value).then(selesai, function() { el.select(); showToast('Tekan Ctrl+C untuk menyalin.'); });
+  } else { el.select(); showToast('Tekan Ctrl+C untuk menyalin.'); }
+}
+
+function unduhPdfFormulirMandiri() {
+  const x = sertCari(window.sertKonsepId);
+  if (!x) return;
+  const tautanIsi = sertLinkFormulir(x.kode_isi);
+  const tautanCari = sertLinkCari();
+  const gagal = function() { showToast('PDF belum bisa dibuat. Periksa sambungan internet lalu coba lagi.'); };
+  showToast('Menyiapkan PDF...');
+  muatPdf(function() {
+    muatQrCode(function() {
+      buatBarcodeDataUrl(tautanIsi, 512, function(qrIsi) {
+        buatBarcodeDataUrl(tautanCari, 512, function(qrCari) {
+          if (!qrIsi || !qrCari) { gagal(); return; }
+          const pdf = new window.jspdf.jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+          const tengah = 105;
+          pdf.setFont('helvetica', 'bold'); pdf.setFontSize(18);
+          pdf.text('Formulir dan Unduh Sertifikat', tengah, 26, { align: 'center' });
+          pdf.setFontSize(12);
+          const judul = pdf.splitTextToSize(String(x.nama_kegiatan || ''), 165);
+          pdf.text(judul, tengah, 35, { align: 'center' });
+
+          // Blok 1: formulir isi data
+          pdf.setFontSize(12); pdf.text('1. Isi data sertifikat (formulir)', 20, 60);
+          pdf.addImage(qrIsi, 'PNG', 25, 66, 80, 80);
+          pdf.setFont('helvetica', 'normal'); pdf.setFontSize(11);
+          pdf.text(pdf.splitTextToSize('Pindai barcode di samping, atau buka tautan di bawahnya, untuk mengisi data sertifikat Anda sesuai identitas.', 75), 115, 76);
+          pdf.setFontSize(9);
+          pdf.text(pdf.splitTextToSize(tautanIsi, 170), tengah, 154, { align: 'center' });
+
+          // Blok 2: unduh sertifikat setelah terbit
+          pdf.setFont('helvetica', 'bold'); pdf.setFontSize(12); pdf.text('2. Unduh sertifikat (setelah terbit)', 20, 178);
+          pdf.addImage(qrCari, 'PNG', 25, 184, 80, 80);
+          pdf.setFont('helvetica', 'normal'); pdf.setFontSize(11);
+          pdf.text(pdf.splitTextToSize('Setelah sertifikat terbit, pindai barcode di samping, atau buka tautan di bawahnya, lalu cari dengan NISN / NIK / NIP Anda untuk mengunduh sertifikat.', 75), 115, 194);
+          pdf.setFontSize(9);
+          pdf.text(pdf.splitTextToSize(tautanCari, 170), tengah, 272, { align: 'center' });
+
+          pdf.setTextColor(90); pdf.setFontSize(8);
+          pdf.text('Data formulir langsung dikirim ke panitia.', tengah, 288, { align: 'center' });
+          pdf.save('Formulir dan unduh sertifikat - ' + namaFileAman(x.nama_kegiatan) + '.pdf');
+          showToast('PDF diunduh.');
+        });
+      });
+    }, gagal);
+  }, gagal);
 }
 
 function salinTautanFormulir() {
@@ -10813,7 +10924,9 @@ function showTentang() {
 ===================================================== */
 document.addEventListener('DOMContentLoaded', function() {
                 const m = /^#isi=([A-Za-z0-9]{8,16})$/.exec(location.hash || '');
-                if (m) showFormMandiri(m[1].toLowerCase()); else showBeranda();
+                if (m) showFormMandiri(m[1].toLowerCase());
+                else if (/^#sertifikat$/i.test(location.hash || '')) showSertifikat('pencarian');
+                else showBeranda();
 });
 </script>
 
