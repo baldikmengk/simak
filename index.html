@@ -11084,12 +11084,14 @@ document.addEventListener('DOMContentLoaded', function() {
     cur = null; kind = kind || classify(msg);
     show(kind, msg); hideLater(kind === 'err' ? 4500 : 3200);
   }
+  // Proses (simpan, hapus, pembuatan PDF) hanya ditampilkan di indikator tengah. Kapsul atas dipakai untuk hasil saja.
   function work(label, maxMs) {
     var h = {};
-    cur = h; clearTimeout(hideT); show('work', label);
-    h.safety = setTimeout(function () { if (cur === h) { cur = null; el.classList.remove('show'); } }, maxMs || 60000);
-    h.text = function (t) { if (cur === h) tx.textContent = t; };
-    h.finish = function (msg, kind) { if (cur !== h) return; clearTimeout(h.safety); notice(msg, kind); };
+    cur = h; clearTimeout(hideT);
+    if (window.SimakMuat) SimakMuat.mulai(label);
+    h.safety = setTimeout(function () { if (cur === h) { cur = null; if (window.SimakMuat) SimakMuat.sembunyi(); } }, maxMs || 60000);
+    h.text = function () { };
+    h.finish = function (msg, kind) { if (cur !== h) return; clearTimeout(h.safety); if (window.SimakMuat) SimakMuat.sembunyi(); notice(msg, kind); };
     return h;
   }
   window.SimakIsland = { notice: notice, work: work };
@@ -11098,7 +11100,7 @@ document.addEventListener('DOMContentLoaded', function() {
   window.showToast = function (message) {
     var m = String(message == null ? '' : message);
     if (/(\.\.\.|\u2026)\s*$/.test(m)) work(m.replace(/\s*(\.\.\.|\u2026)\s*$/, '\u2026'), 10000);
-    else notice(m);
+    else { if (window.SimakMuat) SimakMuat.sembunyi(); notice(m); }
   };
 
   /* Proses ke server: setiap fungsi yang namanya diawali simpan/terapkan memunculkan status proses. */
@@ -11174,7 +11176,8 @@ document.addEventListener('DOMContentLoaded', function() {
 (function () {
   if (!(window.google && google.script && google.script.run && typeof Proxy === 'function')) return;
   var JEDA_TAMPIL = 300, BATAS_AMAN = 120000;
-  var jumlah = 0, timer = null, bar = null;
+  var jumlah = 0, timer = null, bar = null, manual = false;
+  var TEKS_BAWAAN = 'Memuat data...';
 
   function adaBar() {
     if (bar) return bar;
@@ -11182,24 +11185,36 @@ document.addEventListener('DOMContentLoaded', function() {
     bar.className = 'simak-muat';
     bar.setAttribute('role', 'status');
     bar.setAttribute('aria-live', 'polite');
-    bar.innerHTML = (typeof jamPasir === 'function' ? jamPasir(46) : '') + '<span>Memuat data...</span>';
+    bar.innerHTML = (typeof jamPasir === 'function' ? jamPasir(46) : '') + '<span>' + TEKS_BAWAAN + '</span>';
     document.body.appendChild(bar);
     return bar;
   }
+  function tulisTeks(t) { adaBar().querySelector('span').textContent = t; }
   function mulai() {
     jumlah++;
     if (jumlah === 1) {
       clearTimeout(timer);
-      timer = setTimeout(function () { if (jumlah > 0) adaBar().classList.add('on'); }, JEDA_TAMPIL);
+      timer = setTimeout(function () {
+        if (jumlah > 0) { if (!manual) tulisTeks(TEKS_BAWAAN); adaBar().classList.add('on'); }
+      }, JEDA_TAMPIL);
     }
   }
   function selesai() {
     jumlah = Math.max(0, jumlah - 1);
     if (jumlah === 0) {
       clearTimeout(timer);
-      if (bar) bar.classList.remove('on');
+      if (bar && !manual) bar.classList.remove('on');
     }
   }
+  // Indikator tengah dipakai juga untuk proses di sisi halaman (mis. pembuatan PDF). Satu indikator saja.
+  window.SimakMuat = {
+    mulai: function (teks) { manual = true; tulisTeks(teks || TEKS_BAWAAN); adaBar().classList.add('on'); },
+    sembunyi: function () {
+      manual = false;
+      if (!bar) return;
+      if (jumlah === 0) bar.classList.remove('on'); else tulisTeks(TEKS_BAWAAN);
+    }
+  };
   function rantai(dasar, ok, gagal, user, adaUser) {
     return new Proxy({}, { get: function (_, nama) {
       if (typeof nama !== 'string' || nama === 'then') return undefined;
