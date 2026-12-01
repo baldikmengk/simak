@@ -7719,7 +7719,7 @@ const SERT_CSS_A4 =
   '.sa4 .sa-bingkai{position:absolute;left:7mm;right:7mm;top:7mm;bottom:7mm;border:.5mm solid #000}' +
   '.sa4 .sa-logo{height:26mm;display:flex;align-items:center;justify-content:center}' +
   '.sa4 .sa-logo img{height:24mm;width:auto;display:block}' +
-  '.sa4 .sa-tte img{max-height:30mm;max-width:60mm;display:block}' +
+  '.sa4 .sa-tte img{max-height:24mm;max-width:40mm;display:block}' +
   '.sa4 .sa-instansi{text-align:center;font-weight:700;font-size:14pt;line-height:1.3;margin-top:3mm}' +
   '.sa4 .sa-jawa{text-align:center;font-family:"Noto Sans Javanese",serif;font-size:15pt;margin-top:1mm;line-height:1.8;min-height:8mm}' +
   '.sa4 .sa-judul{text-align:center;font-weight:700;font-size:30pt;letter-spacing:.04em;margin-top:8mm;line-height:1}' +
@@ -7730,10 +7730,11 @@ const SERT_CSS_A4 =
   '.sa4 .sa-id td:first-child{width:38mm}.sa4 .sa-id td:nth-child(2){width:5mm}' +
   '.sa4 .sa-isi{margin-top:7mm;text-align:justify;text-indent:12mm}' +
   '.sa4 .sa-ttd{margin:8mm 0 0 80mm}' +
-  '.sa4 .sa-ttd .sa-kota,.sa4 .sa-ttd .sa-pejabat{padding-left:12mm}' +
+  '.sa4 .sa-ttd .sa-kota{padding-left:12mm}' +
+  '.sa4 .sa-ttd .sa-pejabat{width:60mm;margin-left:12mm;text-align:center}' +
   '.sa4 .sa-an{display:flex;gap:0}.sa4 .sa-an b{font-weight:700;width:12mm;flex:none}' +
-  '.sa4 .sa-tte{height:36mm;margin:2mm 0;display:flex;align-items:center}' +
-  '.sa4 .sa-tte i{width:30mm;height:30mm;border:.4mm dashed #999;font:normal 9pt Arial,sans-serif;color:#999;display:flex;align-items:center;justify-content:center;text-align:center}' +
+  '.sa4 .sa-tte{width:60mm;margin:2mm 0 2mm 12mm;height:30mm;display:flex;align-items:center;justify-content:center}' +
+  '.sa4 .sa-tte i{width:24mm;height:24mm;border:.4mm dashed #999;font:normal 9pt Arial,sans-serif;color:#999;display:flex;align-items:center;justify-content:center;text-align:center}' +
   '.sa4 .sa-tte i.kosong,.sa4 .sa-logo i.kosong{border-color:transparent;color:transparent}' +
   '.sa4 .sa-kaki{position:absolute;left:20mm;right:20mm;bottom:13mm;text-align:center;font-size:9.5pt;line-height:1.35}' +
   '.sa4 .sa-kaki small{display:block;font-size:8pt;margin-top:3mm;line-height:1.3}';
@@ -7781,7 +7782,7 @@ function htmlSertifikatA4(k, x, cetak, opsi) {
     .replace(/\{KEGIATAN\}/g, escapeHtml(x.nama_kegiatan || ''));
   const tgl = x.tanggal ? tanggalSertifikat(x.tanggal) : '....';
   const baris = (k.fields || []).filter(function(f) { return f.label; }).map(function(f) {
-    return '<tr><td>' + escapeHtml(f.label) + '</td><td>:</td><td>' + escapeHtml(opsi.nilai ? (opsi.nilai[f.label] || '') : (f.contoh || '')) + '</td></tr>';
+    return '<tr><td>' + escapeHtml(f.label) + '</td><td>:</td><td>' + escapeHtml(opsi.nilai ? (opsi.nilai[f.label] || '') : (opsi.tanpaContoh ? '' : (f.contoh || ''))) + '</td></tr>';
   }).join('');
   return '<div class="sa4">' +
     '<div class="sa-bingkai"></div>' +
@@ -8076,7 +8077,7 @@ function sertTahap2Hasil() {
       '</div>' +
       (contoh.length ? sertTabelPenerima(contoh, label, false) + '<p class="result-info" style="margin:6px 0 0">Menampilkan ' + contoh.length + ' dari ' + jumlah + ' penerima; PDF memuat seluruhnya.</p>' : '') +
     '</section>');
-  sertPasangPratinjau('pvKonsep2', window.sertKonsep, x, {});
+  sertPasangPratinjau('pvKonsep2', window.sertKonsep, x, { tanpaContoh: true });
 }
 
 function muatUlangPeserta() {
@@ -8126,7 +8127,7 @@ function sertTahap3Ubah() {
   const x = sertCari(window.sertKonsepId);
   if (!x) return;
   const v = sertTahap3Nilai();
-  sertPasangPratinjau('pvKonsep3', window.sertKonsep, Object.assign({}, x, { nomor: v.nomor, tanggal: v.tanggal }), {});
+  sertPasangPratinjau('pvKonsep3', window.sertKonsep, Object.assign({}, x, { nomor: v.nomor, tanggal: v.tanggal }), { tanpaContoh: true });
 }
 
 function unduhKonsepBernomor() {
@@ -8166,7 +8167,7 @@ function sertTahap4() {
       '<section style="flex:2 1 420px;min-width:0"><div id="pvKonsep4"></div>' +
         '<p class="result-info" style="margin:8px 0 0">Pratinjau' + (contoh ? ' memakai data penerima pertama.' : ' memakai contoh isian konsep.') + '</p></section>' +
     '</div>');
-  sertPasangPratinjau('pvKonsep4', window.sertKonsep, x, { tte: tte, nilai: contoh ? contoh.nilai : null });
+  sertPasangPratinjau('pvKonsep4', window.sertKonsep, x, { tte: tte, tanpaContoh: true });
 }
 
 // Membaca gambar, memperkecil (maks. 700 px) supaya muat batas 1 MB, tetap PNG atau JPG.
@@ -8388,7 +8389,7 @@ function unduhKonsepPdf(ganti) {
   if (!x0 || !k) return;
   const x = ganti && ganti.nomor ? Object.assign({}, x0, { nomor: ganti.nomor, tanggal: ganti.tanggal }) : x0;
   sertSiapkanTampilan();
-  unduhPdfLangsung('Konsep sertifikat - ' + namaFileAman(x.nama_kegiatan), SERT_CSS_CETAK, htmlSertifikatA4(k, x, true, {}), k.jawa || SERT_TETAP.jawaAwal, 0);
+  unduhPdfLangsung('Konsep sertifikat - ' + namaFileAman(x.nama_kegiatan), SERT_CSS_CETAK, htmlSertifikatA4(k, x, true, { tanpaContoh: true }), k.jawa || SERT_TETAP.jawaAwal, 0);
 }
 
 function htmlDaftarPesertaPdf(x, label, baris) {
