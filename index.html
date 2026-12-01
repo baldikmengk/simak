@@ -8308,8 +8308,9 @@ function muatHtml2canvas(onReady, onError) {
   document.head.appendChild(sc);
 }
 
-function unduhPdfLangsung(judul, css, isi, fontJawa, tepiMm) {
-  const gagal = function() { showToast('PDF belum bisa dibuat. Periksa sambungan internet lalu coba lagi.'); };
+function unduhPdfLangsung(judul, css, isi, fontJawa, tepiMm, selesaiCb) {
+  const selesai = function() { if (typeof selesaiCb === 'function') selesaiCb(); };
+  const gagal = function() { showToast('PDF belum bisa dibuat. Periksa sambungan internet lalu coba lagi.'); selesai(); };
   showToast('Menyiapkan PDF...');
   muatPdf(function() {
     muatHtml2canvas(function() {
@@ -8319,8 +8320,9 @@ function unduhPdfLangsung(judul, css, isi, fontJawa, tepiMm) {
         isi + '</body></html>';
       const f = document.createElement('iframe');
       f.setAttribute('aria-hidden', 'true');
-      f.style.cssText = 'position:fixed;left:-10000px;top:0;width:794px;height:1123px;border:0';
-      let selesai = false;
+      // Iframe tetap berada di area layar (transparan, di belakang) agar browser benar-benar melakukan tata letak sebelum dipotret.
+      f.style.cssText = 'position:fixed;left:0;top:0;width:794px;height:1123px;border:0;opacity:0;pointer-events:none;z-index:-1';
+      let gagalTeks = false;
       const bersih = function() { if (f.parentNode) f.parentNode.removeChild(f); };
       f.onload = function() {
         const w = f.contentWindow;
@@ -8328,24 +8330,38 @@ function unduhPdfLangsung(judul, css, isi, fontJawa, tepiMm) {
         try { if (fontJawa) tunggu.push(w.document.fonts.load('16px "Noto Sans Javanese"', fontJawa)); } catch (e) { /* lanjut tanpa font */ }
         Array.prototype.forEach.call(w.document.images, function(im) { if (im.decode) tunggu.push(im.decode().catch(function() { /* gambar rusak dilewati */ })); });
         Promise.race([Promise.all(tunggu), new Promise(function(r) { setTimeout(r, 3500); })])
+          .then(function() { return new Promise(function(r) { setTimeout(r, 400); }); })
           .then(function() {
-            return window.html2canvas(w.document.body, { scale: 2, useCORS: true, backgroundColor: '#ffffff', width: 794, windowWidth: 794, logging: false });
+            return window.html2canvas(w.document.body, { scale: 2, useCORS: true, backgroundColor: '#ffffff', width: 794, height: w.document.body.scrollHeight, windowWidth: 794, windowHeight: 1123, logging: false });
           })
           .then(function(canvas) {
+            if (halamanKosong(canvas)) throw new Error('Hasil PDF kosong');
             simpanCanvasPdf(canvas, judul);
             bersih();
+            selesai();
           })
           .catch(function(err) {
-            console.error(err);
+            console.error('Unduh PDF:', err);
             bersih();
-            if (!selesai) showToast('PDF belum bisa dibuat. Coba lagi.');
-            selesai = true;
+            showToast('PDF belum bisa dibuat. Coba lagi.');
+            selesai();
           });
       };
       document.body.appendChild(f);
       f.srcdoc = doc;
     }, gagal);
   }, gagal);
+}
+
+// Mendeteksi hasil render yang seluruhnya putih (gagal menggambar), supaya tidak mengunduh PDF kosong.
+function halamanKosong(canvas) {
+  try {
+    const d = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+    for (let i = 0; i < d.length; i += 4 * 97) {
+      if (d[i] < 250 || d[i + 1] < 250 || d[i + 2] < 250) return false;
+    }
+    return true;
+  } catch (e) { return false; }   // tidak bisa diperiksa: tetap diunduh
 }
 
 function simpanCanvasPdf(canvas, judul) {
@@ -8362,7 +8378,6 @@ function simpanCanvasPdf(canvas, judul) {
     pdf.addImage(pc.toDataURL('image/jpeg', 0.95), 'JPEG', 0, 0, 210, h / pxPerMm);
   }
   pdf.save(judul + '.pdf');
-  showToast('PDF diunduh.');
 }
 
 // Konsep sertifikat satu halaman. ganti = { nomor, tanggal } bila memakai nomor dan tanggal yang belum tersimpan.
@@ -8418,7 +8433,7 @@ function unduhSertifikatTerbit(btn) {
       sertSiapkanTampilan();
       const x = { penerima: r.penerima, nama_kegiatan: r.kegiatan, nomor: r.nomor, tanggal: r.tanggal };
       const halaman = r.baris.map(function(n) { return htmlSertifikatA4(r.konsep, x, true, { nilai: n, tte: r.tte }); }).join('');
-      cetakDokumen('Sertifikat - ' + namaFileAman(r.kegiatan), SERT_CSS_CETAK, halaman, r.konsep.jawa || SERT_TETAP.jawaAwal, pulih);
+      unduhPdfLangsung('Sertifikat - ' + namaFileAman(r.kegiatan), SERT_CSS_CETAK, halaman, r.konsep.jawa || SERT_TETAP.jawaAwal, 0, pulih);
     })
     .withFailureHandler(function() { pulih(); showToast('Gagal terhubung. Coba lagi.'); })
     .ambilSertifikatTerbit(sid, nomor);
@@ -8909,7 +8924,7 @@ function cariSertifikat() {
                                                                                 '<div class="cert-name">' + escapeHtml(data[0].nama) + '</div>' +
                                                                                 '<div class="cert-count">Ditemukan ' + data.length + ' sertifikat</div>' +
                                                                                 '<div class="table-wrap"><table class="table"><thead><tr>' +
-                                                                                                '<th>Ajang</th><th class="c">Tahun</th><th>Jenis</th><th class="c">Sertifikat</th></tr></thead><tbody>' +
+                                                                                                '<th>Kegiatan</th><th class="c">Tahun</th><th>Jenis</th><th class="c">Sertifikat</th></tr></thead><tbody>' +
                                                                                                 data.map(function(item) {
                                                                                                                 const url = safeUrl(item.link);
                                                                                                                 return '<tr>' +
