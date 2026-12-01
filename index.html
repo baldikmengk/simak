@@ -7729,8 +7729,9 @@ const SERT_CSS_A4 =
   '.sa4 .sa-id td{padding:.6mm 0;vertical-align:top;font-size:12pt}' +
   '.sa4 .sa-id td:first-child{width:38mm}.sa4 .sa-id td:nth-child(2){width:5mm}' +
   '.sa4 .sa-isi{margin-top:7mm;text-align:justify;text-indent:12mm}' +
-  '.sa4 .sa-ttd{margin:8mm 0 0 92mm}' +
-  '.sa4 .sa-an{display:flex;gap:2mm}.sa4 .sa-an b{font-weight:700}' +
+  '.sa4 .sa-ttd{margin:8mm 0 0 80mm}' +
+  '.sa4 .sa-ttd .sa-kota,.sa4 .sa-ttd .sa-pejabat{padding-left:12mm}' +
+  '.sa4 .sa-an{display:flex;gap:0}.sa4 .sa-an b{font-weight:700;width:12mm;flex:none}' +
   '.sa4 .sa-tte{height:36mm;margin:2mm 0;display:flex;align-items:center}' +
   '.sa4 .sa-tte i{width:30mm;height:30mm;border:.4mm dashed #999;font:normal 9pt Arial,sans-serif;color:#999;display:flex;align-items:center;justify-content:center;text-align:center}' +
   '.sa4 .sa-tte i.kosong,.sa4 .sa-logo i.kosong{border-color:transparent;color:transparent}' +
@@ -7793,12 +7794,12 @@ function htmlSertifikatA4(k, x, cetak, opsi) {
     '<table class="sa-id">' + baris + '</table>' +
     '<div class="sa-isi">' + paragraf + '</div>' +
     '<div class="sa-ttd">' +
-      '<div>' + SERT_TETAP.kota + ', ' + escapeHtml(tgl) + '</div>' +
+      '<div class="sa-kota">' + SERT_TETAP.kota + ', ' + escapeHtml(tgl) + '</div>' +
       '<div class="sa-an"><b>a.n.</b><div>' + SERT_TETAP.an.map(escapeHtml).join('<br>') + '</div></div>' +
       '<div class="sa-tte">' + (opsi.tte ? '<img src="' + escapeHtml(opsi.tte) + '" alt="TTE">' : '<i class="' + kosong.trim() + '">Tempat TTE</i>') + '</div>' +
-      '<div>' + escapeHtml(SERT_TETAP.pejabat) + '</div>' +
+      '<div class="sa-pejabat">' + escapeHtml(SERT_TETAP.pejabat) + '</div>' +
     '</div>' +
-    '<div class="sa-kaki">' + SERT_TETAP.alamat.map(escapeHtml).join('<br>') + '<small>' + escapeHtml(SERT_TETAP.tte) + '</small></div>' +
+    '<div class="sa-kaki">' + SERT_TETAP.alamat.map(escapeHtml).join('<br>') + (opsi.terbit ? '<small>' + escapeHtml(SERT_TETAP.tte) + '</small>' : '') + '</div>' +
   '</div>';
 }
 
@@ -8432,7 +8433,7 @@ function unduhSertifikatTerbit(btn) {
       if (!r || !r.success) { pulih(); showToast((r && r.message) || 'Sertifikat belum bisa dibuat.'); return; }
       sertSiapkanTampilan();
       const x = { penerima: r.penerima, nama_kegiatan: r.kegiatan, nomor: r.nomor, tanggal: r.tanggal };
-      const halaman = r.baris.map(function(n) { return htmlSertifikatA4(r.konsep, x, true, { nilai: n, tte: r.tte }); }).join('');
+      const halaman = r.baris.map(function(n) { return htmlSertifikatA4(r.konsep, x, true, { nilai: n, tte: r.tte, terbit: true }); }).join('');
       unduhPdfLangsung('Sertifikat - ' + namaFileAman(r.kegiatan), SERT_CSS_CETAK, halaman, r.konsep.jawa || SERT_TETAP.jawaAwal, 0, pulih);
     })
     .withFailureHandler(function() { pulih(); showToast('Gagal terhubung. Coba lagi.'); })
