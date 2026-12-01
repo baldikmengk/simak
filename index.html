@@ -7777,6 +7777,12 @@ function sertSiapkanTampilan() {
 }
 
 // Isi satu halaman A4. cetak = true: kotak bantu (logo, tempat TTE) tidak bergaris.
+// Label identitas untuk sertifikat: bagian NIK dibuang. Kosong bila labelnya hanya NIK.
+function sertLabelTampil(label) {
+  return String(label || '').split('/').map(function(p) { return p.trim(); })
+    .filter(function(p) { return p && !/^nik$/i.test(p); }).join(' / ');
+}
+
 function htmlSertifikatA4(k, x, cetak, opsi) {
   opsi = opsi || {};
   const kosong = cetak ? ' kosong' : '';
@@ -7785,8 +7791,12 @@ function htmlSertifikatA4(k, x, cetak, opsi) {
     .replace(/\{PENERIMA\}/g, '<b>' + escapeHtml(penerima) + '</b>')
     .replace(/\{KEGIATAN\}/g, escapeHtml(x.nama_kegiatan || ''));
   const tgl = x.tanggal ? tanggalSertifikat(x.tanggal) : '....';
-  const baris = (k.fields || []).filter(function(f) { return f.label; }).map(function(f) {
-    return '<tr><td>' + escapeHtml(f.label) + '</td><td>:</td><td>' + escapeHtml(opsi.nilai ? (opsi.nilai[f.label] || '') : (opsi.tanpaContoh ? '' : (f.contoh || ''))) + '</td></tr>';
+  // NIK dipakai untuk pencarian, tetapi tidak ditampilkan di sertifikat. Label gabungan (mis. "NIP / NIK / NISN") tampil tanpa bagian NIK ("NIP / NISN").
+  const baris = (k.fields || []).map(function(f) {
+    return { f: f, tampil: sertLabelTampil(f.label) };
+  }).filter(function(x) { return x.tampil; }).map(function(x) {
+    const f = x.f;
+    return '<tr><td>' + escapeHtml(x.tampil) + '</td><td>:</td><td>' + escapeHtml(opsi.nilai ? (opsi.nilai[f.label] || '') : (opsi.tanpaContoh ? '' : (f.contoh || ''))) + '</td></tr>';
   }).join('');
   return '<div class="sa4">' +
     '<div class="sa-bingkai"></div>' +
@@ -7854,7 +7864,7 @@ function bukaSettingSertifikat(id) {
         kunci: k.kunci || ''
       };
       window.sertTersimpan = !!(r.konsep && r.konsep.fields && r.konsep.fields.length);
-      window.sertLabelTersimpan = window.sertTersimpan ? r.konsep.fields.map(function(f) { return String(f.label || '').trim(); }).filter(Boolean) : [];
+      window.sertLabelTersimpan = window.sertTersimpan ? sertLabelDari(r.konsep.fields) : [];
       window.sertKunciTersimpan = window.sertTersimpan ? (r.konsep.kunci || '') : '';
       window.sertJumlah = r.jumlah || 0;
       window.sertContoh = r.contoh || [];
@@ -8453,8 +8463,15 @@ function unduhSertifikatTerbit(btn) {
 ===================================================== */
 const SERT_LINK_FORM = '';   // Isi alamat halaman SIMAK (tanpa tanda #) bila tautan formulir harus berbeda dari alamat yang sedang dibuka.
 
+// Kolom kunci pencarian (NISN / NIK / NIP) otomatis ditambahkan bila konsep tidak punya kolom itu. Tidak tampil di sertifikat.
+const SERT_KUNCI_TAMBAHAN = 'NISN / NIK / NIP';
+function sertLabelDari(fields) {
+  const f = (fields || []).map(function(x) { return String(x.label || '').trim(); }).filter(Boolean);
+  if (!f.length) return f;
+  return f.some(function(x) { return /nik|nip|nisn/i.test(x); }) ? f : [SERT_KUNCI_TAMBAHAN].concat(f);
+}
 function sertLabelKolom() {
-  return (window.sertKonsep.fields || []).map(function(f) { return String(f.label || '').trim(); }).filter(Boolean);
+  return sertLabelDari(window.sertKonsep.fields);
 }
 function sertKunciOtomatis() {
   const l = sertLabelKolom();
