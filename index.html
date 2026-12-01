@@ -7750,12 +7750,270 @@ function hapusSertifikat(id) {
     .hapusPembuatanSertifikat(window.anggotaToken, id);
 }
 
-// Tahap berikutnya: isi Buat Konsep belum dirancang.
+/* =====================================================
+   KONSEP SERTIFIKAT
+   Bagian tetap ada di SERT_TETAP (ubah di sini bila pejabat atau alamat berganti).
+   Bagian yang diketik: tulisan Aksara Jawa, kolom identitas penerima, dan paragraf isi.
+   Nomor dan tanggal diambil dari baris daftar; selama belum ada tampil titik-titik.
+   Hasil cetak berupa teks (bukan gambar): pilih "Simpan sebagai PDF" pada dialog cetak.
+===================================================== */
+const SERT_TETAP = {
+  instansi: ['PEMERINTAH DAERAH DAERAH ISTIMEWA YOGYAKARTA', 'DINAS PENDIDIKAN, PEMUDA DAN OLAHRAGA'],
+  jawaAwal: 'ꦢꦶꦤꦱ꧀ ꦥꦼꦤ꧀ꦢꦶꦢꦶꦏꦤ꧀ ꦥꦼꦩꦸꦢ ꦭꦤ꧀ ꦲꦺꦴꦭꦃꦫꦒ',
+  judul: 'SERTIFIKAT',
+  beri: 'Diberikan Kepada :',
+  kota: 'Yogyakarta',
+  an: ['Kepala Dinas Pendidikan,', 'Pemuda, dan Olahraga D.I. Yogyakarta', 'Kepala Balai Pendidikan Menengah Kabupaten Gunungkidul,'],
+  pejabat: 'WASIDI, S.E., M.Si',
+  alamat: ['Jalan Cendana 9 Yogyakarta 55166, Telepon : (0274)550330, Faksimile : (0274)513348',
+           'Pos-el : dikpora@jogjaprov.go.id, Laman : www.dikpora.jogjaprov.go.id'],
+  tte: 'Dokumen ini telah ditandatangani secara elektronik menggunakan sertifikat elektronik yang diterbitkan oleh Balai Besar Sertifikasi Elektronik (BSrE), Badan Siber dan Sandi Negara (BSSN).'
+};
+
+const SERT_KONSEP_AWAL = {
+  jawa: '',
+  fields: [
+    { label: 'Nama', contoh: 'Nama Penerima' },
+    { label: 'NIP / NIK / NISN', contoh: '0000000000000000' },
+    { label: 'Instansi', contoh: 'Nama Instansi' }
+  ],
+  paragraf: 'Atas partisipasinya sebagai {PENERIMA} dalam kegiatan {KEGIATAN} pada tanggal .... bertempat di ....'
+};
+
+const SERT_CSS_A4 =
+  '.sa4{width:210mm;height:297mm;box-sizing:border-box;padding:14mm 20mm 0;position:relative;font-family:Arial,Helvetica,sans-serif;font-size:12pt;line-height:1.35;color:#000;background:#fff;text-align:left;overflow:hidden}' +
+  '.sa4 .sa-bingkai{position:absolute;left:7mm;right:7mm;top:7mm;bottom:7mm;border:.5mm solid #000}' +
+  '.sa4 .sa-logo{height:26mm;display:flex;align-items:center;justify-content:center}' +
+  '.sa4 .sa-logo i{width:24mm;height:24mm;border:.4mm dashed #999;border-radius:50%;font:normal 9pt Arial,sans-serif;color:#999;display:flex;align-items:center;justify-content:center}' +
+  '.sa4 .sa-instansi{text-align:center;font-weight:700;font-size:14pt;line-height:1.3;margin-top:3mm}' +
+  '.sa4 .sa-jawa{text-align:center;font-family:"Noto Sans Javanese",serif;font-size:15pt;margin-top:1mm;line-height:1.8;min-height:8mm}' +
+  '.sa4 .sa-judul{text-align:center;font-weight:700;font-size:30pt;letter-spacing:.04em;margin-top:8mm;line-height:1}' +
+  '.sa4 .sa-nomor{text-align:center;margin-top:1.5mm}' +
+  '.sa4 .sa-beri{text-align:center;margin-top:7mm}' +
+  '.sa4 table.sa-id{margin:6mm 0 0 24mm;border-collapse:collapse}' +
+  '.sa4 .sa-id td{padding:.6mm 0;vertical-align:top;font-size:12pt}' +
+  '.sa4 .sa-id td:first-child{width:38mm}.sa4 .sa-id td:nth-child(2){width:5mm}' +
+  '.sa4 .sa-isi{margin-top:7mm;text-align:justify;text-indent:12mm}' +
+  '.sa4 .sa-ttd{margin:8mm 0 0 92mm}' +
+  '.sa4 .sa-an{display:flex;gap:2mm}.sa4 .sa-an b{font-weight:700}' +
+  '.sa4 .sa-tte{height:36mm;margin:2mm 0;display:flex;align-items:center}' +
+  '.sa4 .sa-tte i{width:30mm;height:30mm;border:.4mm dashed #999;font:normal 9pt Arial,sans-serif;color:#999;display:flex;align-items:center;justify-content:center;text-align:center}' +
+  '.sa4 .sa-tte i.kosong,.sa4 .sa-logo i.kosong{border-color:transparent;color:transparent}' +
+  '.sa4 .sa-kaki{position:absolute;left:20mm;right:20mm;bottom:13mm;text-align:center;font-size:9.5pt;line-height:1.35}' +
+  '.sa4 .sa-kaki small{display:block;font-size:8pt;margin-top:3mm;line-height:1.3}';
+
+function sertSiapkanTampilan() {
+  if (!document.getElementById('sertCssA4')) {
+    const st = document.createElement('style');
+    st.id = 'sertCssA4';
+    st.textContent = SERT_CSS_A4;
+    document.head.appendChild(st);
+  }
+  if (!document.getElementById('sertFontJawa')) {
+    const l = document.createElement('link');
+    l.id = 'sertFontJawa';
+    l.rel = 'stylesheet';
+    l.href = 'https://fonts.googleapis.com/css2?family=Noto+Sans+Javanese&display=swap';
+    document.head.appendChild(l);
+  }
+}
+
+// Isi satu halaman A4. cetak = true: kotak bantu (logo, tempat TTE) tidak bergaris.
+function htmlSertifikatA4(k, x, cetak) {
+  const kosong = cetak ? ' kosong' : '';
+  const penerima = String(x.penerima || '').toUpperCase();
+  const paragraf = escapeHtml(k.paragraf || '')
+    .replace(/\{PENERIMA\}/g, '<b>' + escapeHtml(penerima) + '</b>')
+    .replace(/\{KEGIATAN\}/g, escapeHtml(x.nama_kegiatan || ''));
+  const tgl = x.tanggal ? tanggalSertifikat(x.tanggal) : '....';
+  const baris = (k.fields || []).filter(function(f) { return f.label; }).map(function(f) {
+    return '<tr><td>' + escapeHtml(f.label) + '</td><td>:</td><td>' + escapeHtml(f.contoh || '') + '</td></tr>';
+  }).join('');
+  return '<div class="sa4">' +
+    '<div class="sa-bingkai"></div>' +
+    '<div class="sa-logo"><i class="' + kosong.trim() + '">LOGO</i></div>' +
+    '<div class="sa-instansi">' + SERT_TETAP.instansi.map(escapeHtml).join('<br>') + '</div>' +
+    '<div class="sa-jawa">' + escapeHtml(k.jawa || SERT_TETAP.jawaAwal) + '</div>' +
+    '<div class="sa-judul">' + SERT_TETAP.judul + '</div>' +
+    '<div class="sa-nomor">Nomor : ' + escapeHtml(x.nomor || '....') + '</div>' +
+    '<div class="sa-beri">' + SERT_TETAP.beri + '</div>' +
+    '<table class="sa-id">' + baris + '</table>' +
+    '<div class="sa-isi">' + paragraf + '</div>' +
+    '<div class="sa-ttd">' +
+      '<div>' + SERT_TETAP.kota + ', ' + escapeHtml(tgl) + '</div>' +
+      '<div class="sa-an"><b>a.n.</b><div>' + SERT_TETAP.an.map(escapeHtml).join('<br>') + '</div></div>' +
+      '<div class="sa-tte"><i class="' + kosong.trim() + '">Tempat TTE</i></div>' +
+      '<div>' + escapeHtml(SERT_TETAP.pejabat) + '</div>' +
+    '</div>' +
+    '<div class="sa-kaki">' + SERT_TETAP.alamat.map(escapeHtml).join('<br>') + '<small>' + escapeHtml(SERT_TETAP.tte) + '</small></div>' +
+  '</div>';
+}
+
 function bukaKonsepSertifikat(id) {
   const x = sertCari(id);
   if (!x) return;
-  window.sertKonsepAktif = x;
-  showToast('Buat Konsep untuk ' + x.penerima + ' - ' + x.nama_kegiatan + ' akan dibuat pada tahap berikutnya.');
+  sertSiapkanTampilan();
+  window.sertKonsepId = id;
+  setHtml('sertifikatIsi', skeleton(2, 'sk-row'));
+  google.script.run
+    .withSuccessHandler(function(r) {
+      if (!r || !r.ok) {
+        if (!sertSesiHabis(r)) setHtml('sertifikatIsi', errorState((r && r.msg) || 'Konsep belum bisa dibuka'));
+        return;
+      }
+      const k = r.konsep || {};
+      window.sertKonsep = {
+        jawa: k.jawa || '',
+        fields: (k.fields && k.fields.length ? k.fields : SERT_KONSEP_AWAL.fields).map(function(f) { return { label: f.label || '', contoh: f.contoh || '' }; }),
+        paragraf: k.paragraf || SERT_KONSEP_AWAL.paragraf
+      };
+      tampilKonsepSertifikat();
+    })
+    .withFailureHandler(function() { setHtml('sertifikatIsi', errorState('Konsep belum bisa dibuka')); })
+    .ambilKonsepSertifikat(window.anggotaToken, id);
+}
+
+function tampilKonsepSertifikat() {
+  const x = sertCari(window.sertKonsepId);
+  const k = window.sertKonsep;
+  if (!x || !k) return;
+  setHtml('sertifikatIsi',
+    tombolKeluarAnggota() +
+    '<section class="panel panel-pad">' +
+      '<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:space-between">' +
+        '<div><h2 class="panel-title" style="margin:0">Konsep sertifikat</h2>' +
+          '<p class="panel-sub" style="margin:4px 0 0">' + escapeHtml(x.nama_kegiatan) + ' &middot; ' + escapeHtml(x.penerima) + ' &middot; ' + escapeHtml(x.tahun) +
+          ' &middot; <span class="badge ' + (SERT_BADGE[x.status] || 'badge-belum') + '">' + escapeHtml(x.status) + '</span></p></div>' +
+        '<button type="button" class="btn btn-ghost" onclick="muatPembuatanSertifikat()">Kembali ke daftar</button>' +
+      '</div>' +
+    '</section>' +
+    '<div style="display:flex;gap:16px;flex-wrap:wrap;align-items:flex-start;margin-top:16px">' +
+      '<section class="panel panel-pad" style="flex:1 1 340px;min-width:0;max-width:460px">' +
+        '<h3 style="margin:0 0 6px">Bagian yang diketik</h3>' +
+        '<label class="field-label" for="kJawa">Tulisan Aksara Jawa di bawah kop</label>' +
+        '<input type="text" id="kJawa" class="input" autocomplete="off" value="' + escapeHtml(k.jawa) + '" placeholder="Kosong = memakai tulisan bawaan" oninput="sertKonsepUbah(\'jawa\', this.value)">' +
+        '<p class="result-info" style="margin:4px 0 14px">Periksa ejaan aksara Jawa sebelum konsep diajukan.</p>' +
+        '<label class="field-label">Identitas penerima</label>' +
+        '<p class="result-info" style="margin:0 0 8px">Nama kolom berbeda tiap kegiatan. Isian contoh hanya untuk tampilan; data asli tiap penerima nanti dari file Excel.</p>' +
+        '<div id="kBaris"></div>' +
+        '<button type="button" class="btn btn-ghost btn-sm" id="kTambah" onclick="sertFieldTambah()">+ Tambah kolom</button>' +
+        '<label class="field-label" for="kParagraf" style="margin-top:16px;display:block">Paragraf isi sertifikat</label>' +
+        '<textarea id="kParagraf" class="input" rows="6" style="width:100%;box-sizing:border-box" oninput="sertKonsepUbah(\'paragraf\', this.value)">' + escapeHtml(k.paragraf) + '</textarea>' +
+        '<p class="result-info" style="margin:4px 0 14px">{PENERIMA} otomatis menjadi jenis penerima (' + escapeHtml(String(x.penerima).toUpperCase()) + '), {KEGIATAN} menjadi nama kegiatan.</p>' +
+        '<p id="kPesan" class="result-info" style="color:#b3261e;min-height:20px;margin:0 0 8px" aria-live="polite"></p>' +
+        '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
+          '<button type="button" class="btn" id="btnSimpanKonsep" onclick="simpanKonsep()">Simpan konsep</button>' +
+          '<button type="button" class="btn btn-ghost" onclick="cetakKonsepSertifikat()">Cetak / Simpan PDF</button>' +
+        '</div>' +
+      '</section>' +
+      '<section style="flex:2 1 420px;min-width:0">' +
+        '<div id="sertPratinjau" style="position:relative;width:100%;overflow:hidden;border:1px solid var(--line,#d8dee4);background:#fff">' +
+          '<div id="sertSkala" style="transform-origin:top left;width:210mm"></div>' +
+        '</div>' +
+        '<p class="result-info" style="margin:8px 0 0">Tampilan kasar ukuran A4. Desain (bingkai, logo, huruf) dibahas pada tahap berikutnya.</p>' +
+      '</section>' +
+    '</div>');
+  sertFieldRender();
+  sertPratinjau();
+}
+
+function sertKonsepUbah(kunci, nilai) {
+  window.sertKonsep[kunci] = nilai;
+  sertPratinjau();
+}
+
+function sertFieldRender() {
+  const f = window.sertKonsep.fields;
+  setHtml('kBaris', f.map(function(b, i) {
+    return '<div style="display:flex;gap:6px;margin-bottom:6px;align-items:center">' +
+      '<input type="text" class="input" style="flex:1 1 40%;min-width:0" maxlength="40" placeholder="Nama kolom" aria-label="Nama kolom ' + (i + 1) + '" value="' + escapeHtml(b.label) + '" oninput="sertFieldUbah(' + i + ',\'label\',this.value)">' +
+      '<input type="text" class="input" style="flex:1 1 50%;min-width:0" maxlength="150" placeholder="Contoh isian" aria-label="Contoh isian ' + (i + 1) + '" value="' + escapeHtml(b.contoh) + '" oninput="sertFieldUbah(' + i + ',\'contoh\',this.value)">' +
+      '<button type="button" class="btn btn-ghost btn-sm" aria-label="Hapus kolom ' + (i + 1) + '" onclick="sertFieldHapus(' + i + ')">&times;</button></div>';
+  }).join(''));
+  const t = document.getElementById('kTambah');
+  if (t) t.disabled = f.length >= 8;
+}
+
+function sertFieldUbah(i, kunci, nilai) {
+  if (window.sertKonsep.fields[i]) window.sertKonsep.fields[i][kunci] = nilai;
+  sertPratinjau();
+}
+
+function sertFieldTambah() {
+  if (window.sertKonsep.fields.length >= 8) return;
+  window.sertKonsep.fields.push({ label: '', contoh: '' });
+  sertFieldRender();
+  sertPratinjau();
+}
+
+function sertFieldHapus(i) {
+  window.sertKonsep.fields.splice(i, 1);
+  sertFieldRender();
+  sertPratinjau();
+}
+
+function sertPratinjau() {
+  const x = sertCari(window.sertKonsepId);
+  const box = document.getElementById('sertPratinjau');
+  const dalam = document.getElementById('sertSkala');
+  if (!x || !box || !dalam) return;
+  dalam.innerHTML = htmlSertifikatA4(window.sertKonsep, x, false);
+  const s = Math.min(1, box.clientWidth / 793.7);
+  dalam.style.transform = 'scale(' + s + ')';
+  box.style.height = Math.round(1122.5 * s) + 'px';
+}
+
+function simpanKonsep() {
+  const k = window.sertKonsep;
+  const adaKolom = k.fields.some(function(f) { return String(f.label).trim(); });
+  const pesan = !adaKolom ? 'Isi minimal satu nama kolom identitas.' : !String(k.paragraf).trim() ? 'Paragraf isi sertifikat belum diisi.' : '';
+  setText('kPesan', pesan);
+  if (pesan) return;
+  const btn = document.getElementById('btnSimpanKonsep');
+  if (btn) btn.disabled = true;
+  google.script.run
+    .withSuccessHandler(function(r) {
+      if (btn) btn.disabled = false;
+      if (!r || !r.ok) { if (!sertSesiHabis(r)) setText('kPesan', (r && r.msg) || 'Gagal menyimpan.'); }
+    })
+    .withFailureHandler(function() {
+      if (btn) btn.disabled = false;
+      setText('kPesan', 'Gagal terhubung. Coba lagi.');
+    })
+    .simpanKonsepSertifikat(window.anggotaToken, window.sertKonsepId, { jawa: k.jawa, fields: k.fields, paragraf: k.paragraf });
+}
+
+// Cetak lewat iframe tersembunyi: teks tetap teks (vektor), aksara Jawa dibentuk benar oleh browser.
+function cetakKonsepSertifikat() {
+  const x = sertCari(window.sertKonsepId);
+  const k = window.sertKonsep;
+  if (!x || !k) return;
+  const doc = '<!doctype html><html lang="id"><head><meta charset="utf-8"><title>Konsep sertifikat</title>' +
+    '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+Javanese&display=block">' +
+    '<style>@page{size:A4;margin:0}html,body{margin:0;background:#fff}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}' + SERT_CSS_A4 + '</style></head><body>' +
+    htmlSertifikatA4(k, x, true) + '</body></html>';
+  const f = document.createElement('iframe');
+  f.setAttribute('aria-hidden', 'true');
+  f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0';
+  f.onload = function() {
+    const w = f.contentWindow;
+    let sudah = false;
+    const cetak = function() {
+      if (sudah) return;
+      sudah = true;
+      w.focus();
+      w.print();
+      setTimeout(function() { if (f.parentNode) f.parentNode.removeChild(f); }, 60000);
+    };
+    try {
+      Promise.race([
+        w.document.fonts.load('16px "Noto Sans Javanese"', k.jawa || SERT_TETAP.jawaAwal),
+        new Promise(function(r) { setTimeout(r, 3000); })
+      ]).then(cetak, cetak);
+    } catch (e) { cetak(); }
+  };
+  document.body.appendChild(f);
+  f.srcdoc = doc;
 }
 
 function cariSertifikat() {
@@ -9828,6 +10086,7 @@ document.addEventListener('DOMContentLoaded', function() {
     simpanNarasumber: ['Menyimpan data narasumber', 'Data narasumber tersimpan'],
     simpanPembuatanSertifikat: ['Menyimpan data sertifikat', 'Sertifikat ditambahkan ke daftar'],
     simpanStatusSertifikat: ['Memperbarui status sertifikat', 'Status sertifikat diperbarui'],
+    simpanKonsepSertifikat: ['Menyimpan konsep sertifikat', 'Konsep sertifikat tersimpan'],
     hapusPembuatanSertifikat: ['Menghapus data sertifikat', 'Data sertifikat dihapus'],
     simpanTautan: ['Menyimpan tautan', 'Tautan tersimpan'],
     hapusTautan: ['Menghapus tautan', 'Tautan dihapus'],
