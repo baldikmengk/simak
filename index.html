@@ -7865,7 +7865,7 @@ function bukaSettingSertifikat(id) {
       };
       window.sertTersimpan = !!(r.konsep && r.konsep.fields && r.konsep.fields.length);
       window.sertLabelTersimpan = window.sertTersimpan ? sertLabelDari(r.konsep.fields) : [];
-      window.sertKunciTersimpan = window.sertTersimpan ? (r.konsep.kunci || '') : '';
+      window.sertKunciTersimpan = window.sertTersimpan ? sertKunciDari(window.sertLabelTersimpan, r.konsep.kunci) : '';
       window.sertJumlah = r.jumlah || 0;
       window.sertContoh = r.contoh || [];
       window.sertImpor = null;
@@ -8473,17 +8473,19 @@ function sertLabelDari(fields) {
 function sertLabelKolom() {
   return sertLabelDari(window.sertKonsep.fields);
 }
+// Kunci pencarian selalu kolom NIK / NIP / NISN. Nilai lama yang bukan kolom itu (mis. "Nama" dari konsep lama) diabaikan.
+function sertKunciDari(l, k) {
+  const m = (l || []).filter(function(x) { return /nik|nip|nisn/i.test(x); });
+  return (k && m.indexOf(k) >= 0) ? k : (m[0] || (l || [])[0] || '');
+}
 function sertKunciOtomatis() {
-  const l = sertLabelKolom();
-  return l.filter(function(x) { return /nik|nip|nisn/i.test(x); })[0] || l[0] || '';
+  return sertKunciDari(sertLabelKolom(), '');
 }
 function sertKunciPilihan() {
-  const l = sertLabelKolom();
-  const k = window.sertKonsep.kunci;
-  return k && l.indexOf(k) >= 0 ? k : sertKunciOtomatis();
+  return sertKunciDari(sertLabelKolom(), window.sertKonsep.kunci);
 }
 function sertKunciRender() {
-  const l = sertLabelKolom();
+  const l = sertLabelKolom().filter(function(x) { return /nik|nip|nisn/i.test(x); });
   const pil = sertKunciPilihan();
   setHtml('kKunciBox', l.length
     ? '<label class="field-label" for="kKunci">Kolom pencarian (nomor identitas)</label>' +
