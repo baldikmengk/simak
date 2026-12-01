@@ -110,6 +110,7 @@
 <base target="_top">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="format-detection" content="telephone=no,date=no,address=no,email=no,url=no">
 <meta name="theme-color" content="#0a2540">
 <title>SIMAK - Sistem Informasi Manajemen Arsip Kegiatan</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -8298,7 +8299,7 @@ const SERT_CSS_DAFTAR =
 
 // Mencetak lewat iframe tersembunyi. fontJawa = teks aksara Jawa yang perlu dimuat fontnya ('' bila tidak ada). selesai dipanggil saat dialog cetak dibuka.
 function cetakDokumen(judul, css, isi, fontJawa, selesai) {
-  const doc = '<!doctype html><html lang="id"><head><meta charset="utf-8"><title>' + escapeHtml(judul) + '</title>' +
+  const doc = '<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="format-detection" content="telephone=no,date=no,address=no,email=no,url=no"><title>' + escapeHtml(judul) + '</title>' +
     (fontJawa ? '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+Javanese&display=block">' : '') +
     '<style>html,body{margin:0;background:#fff}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}' + css + '</style></head><body>' +
     isi + '</body></html>';
@@ -8345,7 +8346,7 @@ function unduhPdfLangsung(judul, css, isi, fontJawa, tepiMm, selesaiCb) {
   showToast('Menyiapkan PDF...');
   muatPdf(function() {
     muatHtml2canvas(function() {
-      const doc = '<!doctype html><html lang="id"><head><meta charset="utf-8"><title>' + escapeHtml(judul) + '</title>' +
+      const doc = '<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="format-detection" content="telephone=no,date=no,address=no,email=no,url=no"><title>' + escapeHtml(judul) + '</title>' +
         (fontJawa ? '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+Javanese&display=block">' : '') +
         '<style>html,body{margin:0;background:#fff}body{box-sizing:border-box;padding:' + (tepiMm || 0) + 'mm}' + css + '</style></head><body>' +
         isi + '</body></html>';
