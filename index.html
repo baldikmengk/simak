@@ -7731,9 +7731,9 @@ const SERT_CSS_A4 =
   '.sa4 .sa-isi{margin-top:7mm;text-align:justify;text-indent:12mm}' +
   '.sa4 .sa-ttd{margin:8mm 0 0 80mm}' +
   '.sa4 .sa-ttd .sa-kota{padding-left:12mm}' +
-  '.sa4 .sa-ttd .sa-pejabat{width:60mm;margin-left:12mm;text-align:center}' +
+  '.sa4 .sa-blok{margin-left:12mm;width:max-content;text-align:center}' +
   '.sa4 .sa-an{display:flex;gap:0}.sa4 .sa-an b{font-weight:700;width:12mm;flex:none}' +
-  '.sa4 .sa-tte{width:60mm;margin:2mm 0 2mm 12mm;height:30mm;display:flex;align-items:center;justify-content:center}' +
+  '.sa4 .sa-tte{height:30mm;margin:2mm 0;display:flex;align-items:center;justify-content:center}' +
   '.sa4 .sa-tte i{width:24mm;height:24mm;border:.4mm dashed #999;font:normal 9pt Arial,sans-serif;color:#999;display:flex;align-items:center;justify-content:center;text-align:center}' +
   '.sa4 .sa-tte i.kosong,.sa4 .sa-logo i.kosong{border-color:transparent;color:transparent}' +
   '.sa4 .sa-kaki{position:absolute;left:20mm;right:20mm;bottom:13mm;text-align:center;font-size:9.5pt;line-height:1.35}' +
@@ -7797,8 +7797,8 @@ function htmlSertifikatA4(k, x, cetak, opsi) {
     '<div class="sa-ttd">' +
       '<div class="sa-kota">' + SERT_TETAP.kota + ', ' + escapeHtml(tgl) + '</div>' +
       '<div class="sa-an"><b>a.n.</b><div>' + SERT_TETAP.an.map(escapeHtml).join('<br>') + '</div></div>' +
-      '<div class="sa-tte">' + (opsi.tte ? '<img src="' + escapeHtml(opsi.tte) + '" alt="TTE">' : '<i class="' + kosong.trim() + '">Tempat TTE</i>') + '</div>' +
-      '<div class="sa-pejabat">' + escapeHtml(SERT_TETAP.pejabat) + '</div>' +
+      '<div class="sa-blok"><div class="sa-tte">' + (opsi.tte ? '<img src="' + escapeHtml(opsi.tte) + '" alt="TTE">' : '<i class="' + kosong.trim() + '">Tempat TTE</i>') + '</div>' +
+      '<div class="sa-pejabat">' + escapeHtml(SERT_TETAP.pejabat) + '</div></div>' +
     '</div>' +
     '<div class="sa-kaki">' + SERT_TETAP.alamat.map(escapeHtml).join('<br>') + (opsi.terbit ? '<small>' + escapeHtml(SERT_TETAP.tte) + '</small>' : '') + '</div>' +
   '</div>';
