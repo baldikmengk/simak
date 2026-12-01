@@ -7548,7 +7548,7 @@ function tampilPembuatanSertifikat() {
     tombolKeluarAnggota() +
     '<section class="panel panel-pad">' +
       '<h2 class="panel-title">Pembuatan sertifikat</h2>' +
-      '<p class="panel-sub">Pilih kegiatan, penerima, lalu isi nomor dan tanggal sertifikat. Data masuk ke daftar di bawah.</p>' +
+      '<p class="panel-sub">Pilih kegiatan dan penerima. Nomor dan tanggal diisi nanti, setelah persuratan memberi nomor.</p>' +
       '<div class="toolbar">' +
         '<div class="fixed"><label class="field-label" for="sertTahun">Tahun kegiatan</label>' +
           '<select id="sertTahun" class="select" onchange="isiPilihanKegiatanSertifikat()">' +
@@ -7556,23 +7556,18 @@ function tampilPembuatanSertifikat() {
           '</select></div>' +
         '<div class="grow"><label class="field-label" for="sertKegiatan">Nama kegiatan</label>' +
           '<select id="sertKegiatan" class="select"></select></div>' +
-      '</div>' +
-      '<div class="toolbar">' +
         '<div class="fixed"><label class="field-label" for="sertPenerima">Penerima sertifikat</label>' +
           '<select id="sertPenerima" class="select">' +
             d.penerima.map(function(p) { return '<option value="' + escapeHtml(p) + '">' + escapeHtml(p) + '</option>'; }).join('') +
           '</select></div>' +
-        '<div class="grow"><label class="field-label" for="sertNomor">Nomor sertifikat</label>' +
-          '<input type="text" id="sertNomor" class="input" maxlength="100" autocomplete="off" placeholder="Contoh: 421.5/001/2026" ' +
-            'onkeydown="if(event.key===\'Enter\')tambahSertifikat()"></div>' +
-        '<div class="fixed"><label class="field-label" for="sertTanggal">Tanggal sertifikat</label>' +
-          '<input type="date" id="sertTanggal" class="input"></div>' +
       '</div>' +
       '<p id="sertPesan" class="result-info" style="color:#b3261e;min-height:20px;margin:4px 0 10px" aria-live="polite"></p>' +
       '<button type="button" class="btn" id="btnTambahSertifikat" onclick="tambahSertifikat()">Tambahkan ke daftar</button>' +
     '</section>' +
+    '<div id="sertNomorBox"></div>' +
     '<section class="panel panel-pad" style="margin-top:16px">' +
       '<h2 class="panel-title">Daftar Pembuatan Sertifikat</h2>' +
+      '<p class="panel-sub">Alur: Konsep, diajukan ke persuratan, isi nomor dan tanggal, kirim ke atasan, lalu TTE selesai dan sertifikat terbit.</p>' +
       '<div id="sertDaftar"></div>' +
     '</section>');
   isiPilihanKegiatanSertifikat();
@@ -7595,37 +7590,53 @@ function tanggalSertifikat(s) {
   return m ? Number(m[3]) + ' ' + SERT_BULAN[Number(m[2]) - 1] + ' ' + m[1] : String(s || '');
 }
 
+const SERT_BADGE = { 'Konsep': 'badge-belum', 'Menunggu nomor': 'badge-proses', 'Nomor diterima': 'badge-proses', 'Menunggu TTE': 'badge-proses', 'Terbit': 'badge-sudah' };
+// Tombol utama tiap tahap: [aksi, label, konfirmasi (kosong = tanpa konfirmasi)]
+const SERT_LANGKAH = {
+  'Konsep': ['ajukan', 'Ajukan ke persuratan', 'Tandai konsep sudah diajukan ke persuratan?'],
+  'Menunggu nomor': ['nomor', 'Isi nomor & tanggal', ''],
+  'Nomor diterima': ['kirim', 'Kirim ke atasan', 'Tandai PDF final sudah dikirim ke atasan untuk TTE?'],
+  'Menunggu TTE': ['tte', 'TTE selesai', 'Tandai TTE sudah diterapkan ke seluruh penerima? Status menjadi Terbit.']
+};
+
+function sertCari(id) {
+  return (window.sertData.daftar || []).filter(function(i) { return i.id === id; })[0];
+}
+
 function renderDaftarSertifikat() {
   const daftar = window.sertData.daftar || [];
   if (!daftar.length) {
-    setHtml('sertDaftar', emptyState('Belum ada daftar pembuatan sertifikat', 'Isi formulir di atas, lalu pilih Tambahkan ke daftar.'));
+    setHtml('sertDaftar', emptyState('Belum ada daftar pembuatan sertifikat', 'Pilih kegiatan dan penerima di atas, lalu pilih Tambahkan ke daftar.'));
     return;
   }
   setHtml('sertDaftar',
     '<div class="table-wrap"><table class="table"><thead><tr>' +
-      '<th class="c">Tahun</th><th>Kegiatan</th><th>Penerima</th><th>Nomor</th><th>Tanggal</th><th style="text-align:right">Aksi</th>' +
+      '<th class="c">Tahun</th><th>Kegiatan</th><th>Penerima</th><th>Nomor / Tanggal</th><th class="c">Status</th><th style="text-align:right">Aksi</th>' +
     '</tr></thead><tbody>' +
     daftar.map(function(x) {
+      const id = escapeHtml(x.id);
+      const l = SERT_LANGKAH[x.status];
       return '<tr>' +
         '<td class="c">' + escapeHtml(x.tahun) + '</td>' +
         '<td class="strong">' + escapeHtml(x.nama_kegiatan) + '</td>' +
         '<td>' + escapeHtml(x.penerima) + '</td>' +
-        '<td>' + escapeHtml(x.nomor) + '</td>' +
-        '<td>' + escapeHtml(tanggalSertifikat(x.tanggal)) + '</td>' +
-        '<td style="text-align:right;white-space:nowrap">' +
-          '<button type="button" class="btn btn-sm" data-id="' + escapeHtml(x.id) + '" onclick="bukaKonsepSertifikat(this.dataset.id)">Buat Konsep</button> ' +
-          '<button type="button" class="btn btn-ghost btn-sm" data-id="' + escapeHtml(x.id) + '" aria-label="Hapus dari daftar" onclick="hapusSertifikat(this.dataset.id)">Hapus</button>' +
-        '</td></tr>';
+        '<td>' + (x.nomor ? escapeHtml(x.nomor) + '<br><small>' + escapeHtml(tanggalSertifikat(x.tanggal)) + '</small>' : '<span class="resource-na">Belum ada</span>') + '</td>' +
+        '<td class="c"><span class="badge ' + (SERT_BADGE[x.status] || 'badge-belum') + '">' + escapeHtml(x.status) + '</span></td>' +
+        '<td style="text-align:right"><div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">' +
+          (l ? '<button type="button" class="btn btn-sm" data-id="' + id + '" data-aksi="' + l[0] + '" onclick="langkahSertifikat(this.dataset.id, this.dataset.aksi)">' + escapeHtml(l[1]) + '</button>' : '') +
+          (x.status === 'Nomor diterima' ? '<button type="button" class="btn btn-ghost btn-sm" data-id="' + id + '" onclick="bukaIsiNomor(this.dataset.id)">Ubah nomor</button>' : '') +
+          '<button type="button" class="btn btn-ghost btn-sm" data-id="' + id + '" onclick="bukaKonsepSertifikat(this.dataset.id)">Buat Konsep</button>' +
+          (x.status !== 'Konsep' ? '<button type="button" class="btn btn-ghost btn-sm" data-id="' + id + '" onclick="mundurSertifikat(this.dataset.id)">Kembali</button>' : '') +
+          '<button type="button" class="btn btn-ghost btn-sm" data-id="' + id + '" onclick="hapusSertifikat(this.dataset.id)">Hapus</button>' +
+        '</div></td></tr>';
     }).join('') +
     '</tbody></table></div>');
 }
 
 function tambahSertifikat() {
   const v = function(id) { const e = document.getElementById(id); return e ? e.value.trim() : ''; };
-  const data = { kegiatan_id: v('sertKegiatan'), penerima: v('sertPenerima'), nomor: v('sertNomor'), tanggal: v('sertTanggal') };
-  const pesan = !data.kegiatan_id ? 'Pilih nama kegiatan terlebih dahulu.'
-    : !data.nomor ? 'Nomor sertifikat belum diisi.'
-    : !data.tanggal ? 'Tanggal sertifikat belum diisi.' : '';
+  const data = { kegiatan_id: v('sertKegiatan'), penerima: v('sertPenerima') };
+  const pesan = !data.kegiatan_id ? 'Pilih nama kegiatan terlebih dahulu.' : '';
   setText('sertPesan', pesan);
   if (pesan) return;
 
@@ -7637,8 +7648,6 @@ function tambahSertifikat() {
       if (!r || !r.ok) { if (!sertSesiHabis(r)) setText('sertPesan', (r && r.msg) || 'Gagal menyimpan.'); return; }
       window.sertData.daftar = r.daftar || [];
       renderDaftarSertifikat();
-      const n = document.getElementById('sertNomor');
-      if (n) { n.value = ''; n.focus(); }
     })
     .withFailureHandler(function() {
       if (btn) btn.disabled = false;
@@ -7647,13 +7656,94 @@ function tambahSertifikat() {
     .simpanPembuatanSertifikat(window.anggotaToken, data);
 }
 
+// Satu pintu untuk semua perpindahan status. selesai() dipanggil bila berhasil.
+function ubahStatusSertifikat(id, aksi, data, selesai, gagal) {
+  google.script.run
+    .withSuccessHandler(function(r) {
+      if (!r || !r.ok) { if (!sertSesiHabis(r) && gagal) gagal((r && r.msg) || 'Gagal menyimpan.'); return; }
+      window.sertData.daftar = r.daftar || [];
+      renderDaftarSertifikat();
+      if (selesai) selesai();
+    })
+    .withFailureHandler(function() { if (gagal) gagal('Gagal terhubung. Coba lagi.'); })
+    .simpanStatusSertifikat(window.anggotaToken, id, aksi, data || {});
+}
+
+function langkahSertifikat(id, aksi) {
+  const x = sertCari(id);
+  if (!x) return;
+  if (aksi === 'nomor') { bukaIsiNomor(id); return; }
+  const l = SERT_LANGKAH[x.status];
+  if (!l || l[0] !== aksi) return;
+  if (l[2] && !confirm(l[2] + '\n\n' + x.nama_kegiatan + ' (' + x.penerima + ')')) return;
+  ubahStatusSertifikat(id, aksi);
+}
+
+function mundurSertifikat(id) {
+  const x = sertCari(id);
+  if (!x) return;
+  const peringatan = x.status === 'Terbit' ? '\n\nSertifikat ini sudah Terbit.' : '';
+  if (!confirm('Kembalikan satu tahap dari "' + x.status + '"?' + peringatan + '\n\n' + x.nama_kegiatan + ' (' + x.penerima + ')')) return;
+  ubahStatusSertifikat(id, 'mundur');
+}
+
+function bukaIsiNomor(id) {
+  const x = sertCari(id);
+  if (!x) return;
+  window.sertNomorId = id;
+  setHtml('sertNomorBox',
+    '<section class="panel panel-pad" style="margin-top:16px" id="sertNomorPanel">' +
+      '<h2 class="panel-title">Nomor dan tanggal sertifikat</h2>' +
+      '<p class="panel-sub">' + escapeHtml(x.nama_kegiatan) + ' &middot; ' + escapeHtml(x.penerima) + ' &middot; ' + escapeHtml(x.tahun) + '</p>' +
+      '<div class="toolbar">' +
+        '<div class="grow"><label class="field-label" for="sertNomor">Nomor sertifikat</label>' +
+          '<input type="text" id="sertNomor" class="input" maxlength="100" autocomplete="off" placeholder="Nomor dari persuratan" value="' + escapeHtml(x.nomor || '') + '" ' +
+            'onkeydown="if(event.key===\'Enter\')simpanNomorSertifikat()"></div>' +
+        '<div class="fixed"><label class="field-label" for="sertTanggal">Tanggal sertifikat</label>' +
+          '<input type="date" id="sertTanggal" class="input" value="' + escapeHtml(x.tanggal || '') + '"></div>' +
+      '</div>' +
+      '<p id="sertNomorPesan" class="result-info" style="color:#b3261e;min-height:20px;margin:4px 0 10px" aria-live="polite"></p>' +
+      '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
+        '<button type="button" class="btn" id="btnSimpanNomor" onclick="simpanNomorSertifikat()">Simpan nomor dan tanggal</button>' +
+        '<button type="button" class="btn btn-ghost" onclick="tutupIsiNomor()">Batal</button>' +
+      '</div>' +
+    '</section>');
+  const p = document.getElementById('sertNomorPanel');
+  if (p && p.scrollIntoView) p.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  const n = document.getElementById('sertNomor');
+  if (n) n.focus();
+}
+
+function tutupIsiNomor() {
+  window.sertNomorId = null;
+  setHtml('sertNomorBox', '');
+}
+
+function simpanNomorSertifikat() {
+  const id = window.sertNomorId;
+  const nomor = (document.getElementById('sertNomor') || {}).value;
+  const tanggal = (document.getElementById('sertTanggal') || {}).value;
+  const pesan = !String(nomor || '').trim() ? 'Nomor sertifikat belum diisi.' : !tanggal ? 'Tanggal sertifikat belum diisi.' : '';
+  setText('sertNomorPesan', pesan);
+  if (!id || pesan) return;
+  const btn = document.getElementById('btnSimpanNomor');
+  if (btn) btn.disabled = true;
+  ubahStatusSertifikat(id, 'nomor', { nomor: String(nomor).trim(), tanggal: tanggal }, tutupIsiNomor, function(msg) {
+    if (btn) btn.disabled = false;
+    setText('sertNomorPesan', msg);
+  });
+}
+
 function hapusSertifikat(id) {
-  const x = (window.sertData.daftar || []).filter(function(i) { return i.id === id; })[0];
-  if (!x || !confirm('Hapus sertifikat nomor "' + x.nomor + '" (' + x.penerima + ') dari daftar?')) return;
+  const x = sertCari(id);
+  if (!x) return;
+  const tambah = x.status === 'Terbit' ? '\n\nSertifikat ini sudah Terbit.' : '';
+  if (!confirm('Hapus "' + x.nama_kegiatan + '" (' + x.penerima + ') dari daftar?' + tambah)) return;
   google.script.run
     .withSuccessHandler(function(r) {
       if (!r || !r.ok) { sertSesiHabis(r); return; }
       window.sertData.daftar = r.daftar || [];
+      if (window.sertNomorId === id) tutupIsiNomor();
       renderDaftarSertifikat();
     })
     .withFailureHandler(function() {})
@@ -7662,10 +7752,10 @@ function hapusSertifikat(id) {
 
 // Tahap berikutnya: isi Buat Konsep belum dirancang.
 function bukaKonsepSertifikat(id) {
-  const x = (window.sertData.daftar || []).filter(function(i) { return i.id === id; })[0];
+  const x = sertCari(id);
   if (!x) return;
   window.sertKonsepAktif = x;
-  showToast('Buat Konsep untuk nomor ' + x.nomor + ' akan dibuat pada tahap berikutnya.');
+  showToast('Buat Konsep untuk ' + x.penerima + ' - ' + x.nama_kegiatan + ' akan dibuat pada tahap berikutnya.');
 }
 
 function cariSertifikat() {
@@ -9737,6 +9827,7 @@ document.addEventListener('DOMContentLoaded', function() {
     simpanPesertaSertifikat: ['Menyimpan peserta dan sertifikat', 'Peserta dan sertifikat tersimpan'],
     simpanNarasumber: ['Menyimpan data narasumber', 'Data narasumber tersimpan'],
     simpanPembuatanSertifikat: ['Menyimpan data sertifikat', 'Sertifikat ditambahkan ke daftar'],
+    simpanStatusSertifikat: ['Memperbarui status sertifikat', 'Status sertifikat diperbarui'],
     hapusPembuatanSertifikat: ['Menghapus data sertifikat', 'Data sertifikat dihapus'],
     simpanTautan: ['Menyimpan tautan', 'Tautan tersimpan'],
     hapusTautan: ['Menghapus tautan', 'Tautan dihapus'],
