@@ -7619,13 +7619,13 @@ function renderDaftarSertifikat() {
       return '<tr>' +
         '<td class="c">' + escapeHtml(x.tahun) + '</td>' +
         '<td class="strong">' + escapeHtml(x.nama_kegiatan) + '</td>' +
-        '<td>' + escapeHtml(x.penerima) + '</td>' +
+        '<td>' + escapeHtml(x.penerima) + '<br><small>' + (x.sumber === 'Mandiri' ? 'Isi mandiri' : 'Import Excel') + '</small></td>' +
         '<td>' + (x.nomor ? escapeHtml(x.nomor) + '<br><small>' + escapeHtml(tanggalSertifikat(x.tanggal)) + '</small>' : '<span class="resource-na">Belum ada</span>') + '</td>' +
         '<td class="c"><span class="badge ' + (SERT_BADGE[x.status] || 'badge-belum') + '">' + escapeHtml(x.status) + '</span></td>' +
         '<td style="text-align:right"><div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">' +
           (l ? '<button type="button" class="btn btn-sm" data-id="' + id + '" data-aksi="' + l[0] + '" onclick="langkahSertifikat(this.dataset.id, this.dataset.aksi)">' + escapeHtml(l[1]) + '</button>' : '') +
           (x.status === 'Nomor diterima' ? '<button type="button" class="btn btn-ghost btn-sm" data-id="' + id + '" onclick="bukaIsiNomor(this.dataset.id)">Ubah nomor</button>' : '') +
-          '<button type="button" class="btn btn-ghost btn-sm" data-id="' + id + '" onclick="bukaKonsepSertifikat(this.dataset.id)">Buat Konsep</button>' +
+          '<button type="button" class="btn btn-ghost btn-sm" data-id="' + id + '" onclick="bukaKonsepSertifikat(this.dataset.id)">Konsep &amp; Penerima</button>' +
           (x.status !== 'Konsep' ? '<button type="button" class="btn btn-ghost btn-sm" data-id="' + id + '" onclick="mundurSertifikat(this.dataset.id)">Kembali</button>' : '') +
           '<button type="button" class="btn btn-ghost btn-sm" data-id="' + id + '" onclick="hapusSertifikat(this.dataset.id)">Hapus</button>' +
         '</div></td></tr>';
@@ -7865,8 +7865,16 @@ function bukaKonsepSertifikat(id) {
       window.sertKonsep = {
         jawa: k.jawa || '',
         fields: (k.fields && k.fields.length ? k.fields : SERT_KONSEP_AWAL.fields).map(function(f) { return { label: f.label || '', contoh: f.contoh || '' }; }),
-        paragraf: k.paragraf || SERT_KONSEP_AWAL.paragraf
+        paragraf: k.paragraf || SERT_KONSEP_AWAL.paragraf,
+        kunci: k.kunci || ''
       };
+      window.sertTersimpan = !!(r.konsep && r.konsep.fields && r.konsep.fields.length);
+      window.sertLabelTersimpan = window.sertTersimpan ? r.konsep.fields.map(function(f) { return String(f.label || '').trim(); }).filter(Boolean) : [];
+      window.sertKunciTersimpan = window.sertTersimpan ? (r.konsep.kunci || '') : '';
+      window.sertJumlah = r.jumlah || 0;
+      window.sertContoh = r.contoh || [];
+      window.sertImpor = null;
+      window.sertDaftarPenerima = null;
       tampilKonsepSertifikat();
     })
     .withFailureHandler(function() { setHtml('sertifikatIsi', errorState('Konsep belum bisa dibuka')); })
@@ -7897,6 +7905,7 @@ function tampilKonsepSertifikat() {
         '<p class="result-info" style="margin:0 0 8px">Nama kolom berbeda tiap kegiatan. Isian contoh hanya untuk tampilan; data asli tiap penerima nanti dari file Excel.</p>' +
         '<div id="kBaris"></div>' +
         '<button type="button" class="btn btn-ghost btn-sm" id="kTambah" onclick="sertFieldTambah()">+ Tambah kolom</button>' +
+        '<div id="kKunciBox" style="margin-top:10px"></div>' +
         '<label class="field-label" for="kParagraf" style="margin-top:16px;display:block">Paragraf isi sertifikat</label>' +
         '<textarea id="kParagraf" class="input" rows="6" style="width:100%;box-sizing:border-box" oninput="sertKonsepUbah(\'paragraf\', this.value)">' + escapeHtml(k.paragraf) + '</textarea>' +
         '<p class="result-info" style="margin:4px 0 14px">{PENERIMA} otomatis menjadi jenis penerima (' + escapeHtml(String(x.penerima).toUpperCase()) + '), {KEGIATAN} menjadi nama kegiatan.</p>' +
@@ -7912,9 +7921,11 @@ function tampilKonsepSertifikat() {
         '</div>' +
         '<p class="result-info" style="margin:8px 0 0">Tampilan kasar ukuran A4. Desain (bingkai, logo, huruf) dibahas pada tahap berikutnya.</p>' +
       '</section>' +
-    '</div>');
+    '</div>' +
+    '<div id="sertPenerimaBox" style="margin-top:16px"></div>');
   sertFieldRender();
   sertPratinjau();
+  sertPenerimaRender();
 }
 
 function sertKonsepUbah(kunci, nilai) {
@@ -7932,11 +7943,17 @@ function sertFieldRender() {
   }).join(''));
   const t = document.getElementById('kTambah');
   if (t) t.disabled = f.length >= 8;
+  sertKunciRender();
 }
 
 function sertFieldUbah(i, kunci, nilai) {
-  if (window.sertKonsep.fields[i]) window.sertKonsep.fields[i][kunci] = nilai;
+  const f = window.sertKonsep.fields[i];
+  if (f) {
+    if (kunci === 'label' && window.sertKonsep.kunci && window.sertKonsep.kunci === f.label) window.sertKonsep.kunci = nilai;
+    f[kunci] = nilai;
+  }
   sertPratinjau();
+  if (kunci === 'label') sertFieldBerubah();
 }
 
 function sertFieldTambah() {
@@ -7944,12 +7961,15 @@ function sertFieldTambah() {
   window.sertKonsep.fields.push({ label: '', contoh: '' });
   sertFieldRender();
   sertPratinjau();
+  sertFieldBerubah();
 }
 
 function sertFieldHapus(i) {
-  window.sertKonsep.fields.splice(i, 1);
+  const hapus = window.sertKonsep.fields.splice(i, 1)[0];
+  if (hapus && window.sertKonsep.kunci === hapus.label) window.sertKonsep.kunci = '';
   sertFieldRender();
   sertPratinjau();
+  sertFieldBerubah();
 }
 
 function sertPratinjau() {
@@ -7974,13 +7994,19 @@ function simpanKonsep() {
   google.script.run
     .withSuccessHandler(function(r) {
       if (btn) btn.disabled = false;
-      if (!r || !r.ok) { if (!sertSesiHabis(r)) setText('kPesan', (r && r.msg) || 'Gagal menyimpan.'); }
+      if (!r || !r.ok) { if (!sertSesiHabis(r)) setText('kPesan', (r && r.msg) || 'Gagal menyimpan.'); return; }
+      window.sertTersimpan = true;
+      window.sertLabelTersimpan = sertLabelKolom();
+      window.sertKunciTersimpan = sertKunciPilihan();
+      window.sertKonsep.kunci = window.sertKunciTersimpan;
+      setText('kPesan', r.ulang ? 'Konsep tersimpan. Nama kolom berubah, jadi daftar penerima yang sudah ada perlu diimpor ulang.' : 'Konsep tersimpan.');
+      sertPenerimaRender();
     })
     .withFailureHandler(function() {
       if (btn) btn.disabled = false;
       setText('kPesan', 'Gagal terhubung. Coba lagi.');
     })
-    .simpanKonsepSertifikat(window.anggotaToken, window.sertKonsepId, { jawa: k.jawa, fields: k.fields, paragraf: k.paragraf });
+    .simpanKonsepSertifikat(window.anggotaToken, window.sertKonsepId, { jawa: k.jawa, fields: k.fields, paragraf: k.paragraf, kunci: sertKunciPilihan() });
 }
 
 // Cetak lewat iframe tersembunyi: teks tetap teks (vektor), aksara Jawa dibentuk benar oleh browser.
@@ -8014,6 +8040,448 @@ function cetakKonsepSertifikat() {
   };
   document.body.appendChild(f);
   f.srcdoc = doc;
+}
+
+/* =====================================================
+   DAFTAR PENERIMA SERTIFIKAT
+   Dua cara mengumpulkan data penerima (dipilih per baris sertifikat):
+   - Import Excel : unduh template (kolom mengikuti konsep tersimpan), isi, unggah. Untuk O2SN, FLS3N, dst.
+   - Isi mandiri  : peserta mengisi formulir lewat tautan (mis. saat sosialisasi). Tautan: <alamat SIMAK>#isi=KODE
+   Kolom isian selalu memakai konsep yang SUDAH TERSIMPAN, jadi perubahan kolom harus disimpan dulu.
+===================================================== */
+const SERT_LINK_FORM = '';   // Isi alamat halaman SIMAK (tanpa tanda #) bila tautan formulir harus berbeda dari alamat yang sedang dibuka.
+
+function sertLabelKolom() {
+  return (window.sertKonsep.fields || []).map(function(f) { return String(f.label || '').trim(); }).filter(Boolean);
+}
+function sertKunciOtomatis() {
+  const l = sertLabelKolom();
+  return l.filter(function(x) { return /nik|nip|nisn/i.test(x); })[0] || l[0] || '';
+}
+function sertKunciPilihan() {
+  const l = sertLabelKolom();
+  const k = window.sertKonsep.kunci;
+  return k && l.indexOf(k) >= 0 ? k : sertKunciOtomatis();
+}
+function sertKunciRender() {
+  const l = sertLabelKolom();
+  const pil = sertKunciPilihan();
+  setHtml('kKunciBox', l.length
+    ? '<label class="field-label" for="kKunci">Kolom pencarian (nomor identitas)</label>' +
+      '<select id="kKunci" class="select" onchange="sertKunciUbah(this.value)">' +
+        l.map(function(x) { return '<option value="' + escapeHtml(x) + '"' + (x === pil ? ' selected' : '') + '>' + escapeHtml(x) + '</option>'; }).join('') +
+      '</select>' +
+      '<p class="result-info" style="margin:4px 0 0">Berisi angka NIK / NIP / NISN yang diketik peserta saat mencari sertifikat. Wajib angka 5 sampai 25 digit.</p>'
+    : '');
+}
+function sertKunciUbah(v) {
+  window.sertKonsep.kunci = v;
+  sertFieldBerubah();
+}
+// Kolom identitas berubah: template dan formulir baru boleh dipakai setelah konsep disimpan lagi.
+function sertFieldBerubah() {
+  sertKunciRender();
+  if (window.sertTersimpan) { window.sertTersimpan = false; sertPenerimaRender(); }
+}
+
+function sertTabelPenerima(baris, label, bisaHapus) {
+  return '<div class="table-wrap"><table class="table"><thead><tr><th class="c">No</th>' +
+    label.map(function(l) { return '<th>' + escapeHtml(l) + '</th>'; }).join('') + (bisaHapus ? '<th></th>' : '') +
+    '</tr></thead><tbody>' +
+    baris.map(function(b, i) {
+      return '<tr><td class="c">' + (i + 1) + '</td>' +
+        label.map(function(l) { return '<td>' + escapeHtml((b.nilai || {})[l] || '') + '</td>'; }).join('') +
+        (bisaHapus ? '<td style="text-align:right"><button type="button" class="btn btn-ghost btn-sm" data-urut="' + escapeHtml(b.urut) + '" onclick="hapusPenerimaSatu(this.dataset.urut)">Hapus</button></td>' : '') +
+      '</tr>';
+    }).join('') +
+    '</tbody></table></div>';
+}
+
+function sertLinkFormulir(kode) {
+  const dasar = SERT_LINK_FORM || (location.origin + location.pathname);
+  return dasar.replace(/#.*$/, '') + '#isi=' + kode;
+}
+
+function sertPenerimaRender() {
+  const x = sertCari(window.sertKonsepId);
+  if (!x) return;
+  const mandiri = x.sumber === 'Mandiri';
+  const terbit = x.status === 'Terbit';
+  const simpan = !!window.sertTersimpan;
+  const jumlah = window.sertJumlah || 0;
+  const labelTersimpan = (window.sertLabelTersimpan || []);
+  let isi;
+
+  if (!mandiri) {
+    isi =
+      '<p class="result-info" style="margin:0 0 10px">Untuk kegiatan yang datanya sudah ada (O2SN, FLS3N, dan sejenisnya). Unduh template, isi di Excel, lalu unggah. Mengunggah <b>menggantikan seluruh</b> daftar penerima yang sudah tersimpan.</p>' +
+      '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">' +
+        '<button type="button" class="btn btn-ghost" onclick="unduhTemplatePenerima()"' + (simpan ? '' : ' disabled') + '>Unduh template Excel</button>' +
+        '<button type="button" class="btn" onclick="document.getElementById(\'sertFileExcel\').click()"' + (simpan && !terbit ? '' : ' disabled') + '>Unggah file Excel</button>' +
+        '<input type="file" id="sertFileExcel" accept=".xlsx,.xls,.csv" style="display:none" onchange="pilihFilePenerima(this)">' +
+      '</div>' +
+      '<div id="sertImporHasil" aria-live="polite"></div>';
+  } else {
+    const buka = x.form_buka === 'Ya';
+    const tautan = sertLinkFormulir(x.kode_isi);
+    isi =
+      '<p class="result-info" style="margin:0 0 10px">Untuk kegiatan yang datanya diisi sendiri oleh peserta (mis. sosialisasi). Bagikan tautan formulir; setiap kiriman langsung masuk ke daftar penerima. Tutup formulir bila pendaftaran selesai.</p>' +
+      '<label class="field-label" for="sertTautan">Tautan formulir untuk peserta</label>' +
+      '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px">' +
+        '<input type="text" id="sertTautan" class="input" style="flex:1;min-width:220px" readonly value="' + escapeHtml(tautan) + '" onfocus="this.select()">' +
+        '<button type="button" class="btn btn-ghost" onclick="salinTautanFormulir()">Salin tautan</button>' +
+      '</div>' +
+      '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px">' +
+        '<span class="badge ' + (buka ? 'badge-sudah' : 'badge-belum') + '">Formulir ' + (buka ? 'dibuka' : 'ditutup') + '</span>' +
+        '<button type="button" class="btn btn-sm" onclick="bukaTutupFormulir(' + (buka ? 'false' : 'true') + ')"' + (terbit || !simpan ? ' disabled' : '') + '>' + (buka ? 'Tutup formulir' : 'Buka formulir') + '</button>' +
+        '<button type="button" class="btn btn-ghost btn-sm" onclick="muatDaftarPenerima()">Lihat dan kelola daftar</button>' +
+      '</div>' +
+      '<div id="sertDaftarPenerima"></div>';
+  }
+
+  setHtml('sertPenerimaBox',
+    '<section class="panel panel-pad">' +
+      '<h3 style="margin:0 0 4px">Daftar penerima sertifikat</h3>' +
+      '<p class="panel-sub" style="margin:0 0 12px">Tersimpan: <b>' + jumlah + '</b> penerima' + (terbit ? ' &middot; sertifikat sudah Terbit, daftar dikunci.' : '.') + '</p>' +
+      (simpan ? '' : '<p class="result-info" style="color:#b3261e;margin:0 0 12px">Kolom identitas belum disimpan. Pilih <b>Simpan konsep</b> dahulu, supaya template dan formulir memakai kolom yang sama.</p>') +
+      '<div role="group" aria-label="Cara pengumpulan data" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px">' +
+        '<button type="button" class="btn' + (mandiri ? ' btn-ghost' : '') + '" onclick="ubahSumberSertifikat(\'Import\')">Import dari Excel</button>' +
+        '<button type="button" class="btn' + (mandiri ? '' : ' btn-ghost') + '" onclick="ubahSumberSertifikat(\'Mandiri\')">Isi mandiri oleh peserta</button>' +
+      '</div>' +
+      isi +
+      (jumlah && !mandiri && window.sertContoh && window.sertContoh.length
+        ? '<p class="result-info" style="margin:14px 0 6px">Contoh isi daftar (maksimal 20 baris pertama):</p>' + sertTabelPenerima(window.sertContoh, labelTersimpan, false)
+        : '') +
+    '</section>');
+}
+
+function ubahSumberSertifikat(sumber) {
+  const x = sertCari(window.sertKonsepId);
+  if (!x || x.sumber === sumber) return;
+  if (!window.sertTersimpan) { showToast('Simpan konsep dahulu.'); return; }
+  google.script.run
+    .withSuccessHandler(function(r) {
+      if (!r || !r.ok) { if (!sertSesiHabis(r)) showToast((r && r.msg) || 'Gagal menyimpan.'); return; }
+      window.sertData.daftar = r.daftar || [];
+      sertPenerimaRender();
+    })
+    .withFailureHandler(function() { showToast('Gagal terhubung. Coba lagi.'); })
+    .simpanSumberSertifikat(window.anggotaToken, window.sertKonsepId, { sumber: sumber });
+}
+
+function bukaTutupFormulir(buka) {
+  if (buka && !confirm('Buka formulir? Siapa pun yang memegang tautannya dapat mengisi data.')) return;
+  google.script.run
+    .withSuccessHandler(function(r) {
+      if (!r || !r.ok) { if (!sertSesiHabis(r)) showToast((r && r.msg) || 'Gagal menyimpan.'); return; }
+      window.sertData.daftar = r.daftar || [];
+      sertPenerimaRender();
+    })
+    .withFailureHandler(function() { showToast('Gagal terhubung. Coba lagi.'); })
+    .simpanSumberSertifikat(window.anggotaToken, window.sertKonsepId, { sumber: 'Mandiri', buka: buka ? 'Ya' : 'Tidak' });
+}
+
+function salinTautanFormulir() {
+  const el = document.getElementById('sertTautan');
+  if (!el) return;
+  const selesai = function() { showToast('Tautan disalin.'); };
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(el.value).then(selesai, function() { el.select(); showToast('Tekan Ctrl+C untuk menyalin.'); });
+  } else {
+    el.select();
+    try { document.execCommand('copy'); selesai(); } catch (e) { showToast('Tekan Ctrl+C untuk menyalin.'); }
+  }
+}
+
+function namaFileAman(s) { return String(s || '').replace(/[\\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80); }
+
+function unduhTemplatePenerima() {
+  const x = sertCari(window.sertKonsepId);
+  if (!x || !window.sertTersimpan) { showToast('Simpan konsep dahulu.'); return; }
+  const label = window.sertLabelTersimpan || [];
+  const kunci = window.sertKunciTersimpan || '';
+  muatXlsx(function() {
+    const wb = XLSX.utils.book_new();
+    const aoa = [label];
+    const ws = XLSX.utils.aoa_to_sheet(aoa);
+    // Sel kosong berformat Teks (1000 baris) agar NIK / NIP / NISN tidak berubah menjadi angka ilmiah.
+    for (let r = 1; r <= 1000; r++) {
+      for (let c = 0; c < label.length; c++) ws[XLSX.utils.encode_cell({ r: r, c: c })] = { t: 's', v: '', z: '@' };
+    }
+    ws['!ref'] = XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: 1000, c: label.length - 1 } });
+    ws['!cols'] = label.map(function(l) { return { wch: Math.max(20, l.length + 6) }; });
+    ws['!freeze'] = { xSplit: 0, ySplit: 1 };
+    XLSX.utils.book_append_sheet(wb, ws, 'Data');
+    const info = [
+      ['Petunjuk pengisian template penerima sertifikat'],
+      ['Kegiatan', x.nama_kegiatan],
+      ['Penerima', x.penerima],
+      ['Tahun', x.tahun],
+      [''],
+      ['1', 'Isi data mulai baris 2 pada sheet Data. Jangan mengubah, menambah, atau menghapus judul kolom di baris 1.'],
+      ['2', 'Kolom "' + kunci + '" wajib angka 5 sampai 25 digit tanpa spasi atau tanda baca. Ini nomor yang diketik penerima saat mencari sertifikat.'],
+      ['3', 'Seluruh kolom sudah berformat Teks. Bila menyalin dari file lain, tempel sebagai teks (Paste Special > Values) agar nomor panjang tidak berubah menjadi 3,4E+15.'],
+      ['4', 'Satu orang boleh muncul lebih dari satu baris bila berhak atas lebih dari satu sertifikat (mis. dua cabang lomba). Baris yang persis sama dianggap kembar dan hanya disimpan sekali.'],
+      ['5', 'Maksimal ' + SERT_MAKS_PENERIMA + ' baris per unggahan. Unggahan menggantikan seluruh daftar penerima yang sudah tersimpan untuk sertifikat ini.'],
+      [''],
+      ['Contoh isian pada konsep']
+    ].concat([label, (window.sertKonsep.fields || []).filter(function(f) { return String(f.label || '').trim(); }).map(function(f) { return f.contoh || ''; })]);
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(info), 'Petunjuk');
+    XLSX.writeFile(wb, 'Template Penerima - ' + namaFileAman(x.nama_kegiatan) + ' - ' + namaFileAman(x.penerima) + '.xlsx');
+  }, function() { showToast('Pustaka Excel belum bisa dimuat. Periksa sambungan internet.'); });
+}
+
+const SERT_MAKS_PENERIMA = 3000;
+
+function sertImporPesan(html) { setHtml('sertImporHasil', html); }
+
+function pilihFilePenerima(input) {
+  const f = input.files && input.files[0];
+  input.value = '';
+  if (!f) return;
+  const label = window.sertLabelTersimpan || [];
+  const kunci = window.sertKunciTersimpan || '';
+  if (!label.length || !window.sertTersimpan) { sertImporPesan(errorState('Konsep belum disimpan', 'Simpan konsep dahulu, lalu unggah lagi.')); return; }
+  if (f.size > 5 * 1024 * 1024) { sertImporPesan(errorState('File terlalu besar', 'Ukuran maksimal 5 MB.')); return; }
+  window.sertImpor = null;
+  sertImporPesan(memuat('Membaca file...'));
+  muatXlsx(function() {
+    const rd = new FileReader();
+    rd.onerror = function() { sertImporPesan(errorState('File tidak bisa dibaca', 'Coba pilih file lain.')); };
+    rd.onload = function(e) {
+      try {
+        const wb = XLSX.read(new Uint8Array(e.target.result), { type: 'array', cellText: true, cellDates: false });
+        const nm = wb.SheetNames.indexOf('Data') >= 0 ? 'Data' : wb.SheetNames[0];
+        const rows = XLSX.utils.sheet_to_json(wb.Sheets[nm], { header: 1, raw: false, defval: '', blankrows: false });
+        sertProsesImpor(rows, label, kunci);
+      } catch (err) {
+        sertImporPesan(errorState('File tidak bisa dibaca', 'Pastikan file berformat Excel (.xlsx) atau CSV.'));
+      }
+    };
+    rd.readAsArrayBuffer(f);
+  }, function() { sertImporPesan(errorState('Pustaka Excel belum bisa dimuat', 'Periksa sambungan internet lalu coba lagi.')); });
+}
+
+// Mencari baris judul (5 baris pertama), memetakan kolom menurut nama, memeriksa tiap baris.
+function sertProsesImpor(rows, label, kunci) {
+  const norm = function(s) { return String(s === null || s === undefined ? '' : s).replace(/\s+/g, ' ').trim().toLowerCase(); };
+  let hdr = -1, peta = [];
+  for (let i = 0; i < Math.min(5, rows.length) && hdr < 0; i++) {
+    const h = (rows[i] || []).map(norm);
+    const p = label.map(function(l) { return h.indexOf(norm(l)); });
+    if (p.every(function(v) { return v >= 0; })) { hdr = i; peta = p; }
+  }
+  if (hdr < 0) {
+    const h0 = (rows[0] || []).map(norm);
+    const hilang = label.filter(function(l) { return h0.indexOf(norm(l)) < 0; });
+    sertImporPesan(errorState('Judul kolom tidak sesuai template', 'Kolom yang tidak ditemukan: ' + (hilang.length ? hilang.join(', ') : label.join(', ')) + '. Judul kolom di baris 1 harus sama dengan template.'));
+    return;
+  }
+  const ik = label.indexOf(kunci);
+  const baris = [], galat = [];
+  for (let i = hdr + 1; i < rows.length; i++) {
+    const r = rows[i] || [];
+    const v = peta.map(function(c) { return String(r[c] === undefined || r[c] === null ? '' : r[c]).replace(/\s+/g, ' ').trim(); });
+    if (v.every(function(c) { return !c; })) continue;
+    const no = i + 1;
+    const kosong = label.filter(function(l, j) { return !v[j]; });
+    if (kosong.length) { galat.push('Baris ' + no + ': ' + kosong.join(', ') + ' belum diisi.'); continue; }
+    const angka = v[ik].replace(/\s+/g, '');
+    if (/e[+\-]?\d/i.test(angka) && /^[\d.,]+e/i.test(angka)) { galat.push('Baris ' + no + ': ' + kunci + ' berubah menjadi angka ilmiah (' + v[ik] + '). Ubah kolom menjadi Teks lalu ketik ulang nomornya.'); continue; }
+    if (!/^\d{5,25}$/.test(angka)) { galat.push('Baris ' + no + ': ' + kunci + ' harus berupa angka 5 sampai 25 digit.'); continue; }
+    v[ik] = angka;
+    baris.push(v);
+  }
+  if (!baris.length && !galat.length) { sertImporPesan(errorState('File kosong', 'Tidak ada baris data di bawah judul kolom.')); return; }
+  if (baris.length > SERT_MAKS_PENERIMA) { sertImporPesan(errorState('Terlalu banyak baris', 'Maksimal ' + SERT_MAKS_PENERIMA + ' penerima per unggahan; file ini berisi ' + baris.length + '.')); return; }
+  if (galat.length) {
+    sertImporPesan('<div class="state state-error"><strong>Ada ' + galat.length + ' baris bermasalah. Perbaiki di Excel lalu unggah lagi.</strong>' +
+      '<ul style="margin:6px 0 0;padding-left:18px">' + galat.slice(0, 10).map(function(g) { return '<li>' + escapeHtml(g) + '</li>'; }).join('') + '</ul>' +
+      (galat.length > 10 ? '<p style="margin:6px 0 0">Dan ' + (galat.length - 10) + ' baris lainnya.</p>' : '') + '</div>');
+    return;
+  }
+  window.sertImpor = baris;
+  const contoh = baris.slice(0, 5).map(function(v) { const n = {}; label.forEach(function(l, j) { n[l] = v[j]; }); return { nilai: n }; });
+  sertImporPesan(
+    '<div class="state"><strong>' + baris.length + ' baris siap disimpan</strong>Periksa contoh di bawah. Menyimpan akan menggantikan daftar penerima yang sudah ada.</div>' +
+    sertTabelPenerima(contoh, label, false) +
+    '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">' +
+      '<button type="button" class="btn" id="btnSimpanImpor" onclick="simpanImporPenerima()">Simpan ' + baris.length + ' penerima</button>' +
+      '<button type="button" class="btn btn-ghost" onclick="window.sertImpor=null;sertImporPesan(\'\')">Batal</button>' +
+    '</div>');
+}
+
+function simpanImporPenerima() {
+  const baris = window.sertImpor;
+  if (!baris || !baris.length) return;
+  const btn = document.getElementById('btnSimpanImpor');
+  if (btn) btn.disabled = true;
+  google.script.run
+    .withSuccessHandler(function(r) {
+      if (!r || !r.ok) {
+        if (btn) btn.disabled = false;
+        if (!sertSesiHabis(r)) sertImporPesan(errorState('Penerima belum tersimpan', (r && r.msg) || 'Coba lagi.'));
+        return;
+      }
+      window.sertImpor = null;
+      window.sertJumlah = r.jumlah;
+      google.script.run
+        .withSuccessHandler(function(k) {
+          if (k && k.ok) { window.sertContoh = k.contoh || []; window.sertJumlah = k.jumlah; }
+          sertPenerimaRender();
+          sertImporPesan('<div class="state"><strong>Tersimpan: ' + r.jumlah + ' penerima</strong>' + (r.kembar ? r.kembar + ' baris kembar diabaikan.' : 'Tidak ada baris kembar.') + '</div>');
+        })
+        .withFailureHandler(function() { sertPenerimaRender(); })
+        .ambilKonsepSertifikat(window.anggotaToken, window.sertKonsepId);
+    })
+    .withFailureHandler(function() {
+      if (btn) btn.disabled = false;
+      sertImporPesan(errorState('Gagal terhubung', 'Coba lagi.'));
+    })
+    .simpanPenerimaSertifikat(window.anggotaToken, window.sertKonsepId, baris);
+}
+
+// ---- Daftar penerima (kelola, terutama untuk isi mandiri) ----
+function muatDaftarPenerima() {
+  setHtml('sertDaftarPenerima', memuat('Memuat daftar penerima...'));
+  google.script.run
+    .withSuccessHandler(function(r) {
+      if (!r || !r.ok) { if (!sertSesiHabis(r)) setHtml('sertDaftarPenerima', errorState('Daftar belum bisa dimuat', (r && r.msg) || '')); return; }
+      window.sertDaftarPenerima = r;
+      window.sertJumlah = r.jumlah;
+      tampilDaftarPenerima();
+    })
+    .withFailureHandler(function() { setHtml('sertDaftarPenerima', errorState('Daftar belum bisa dimuat')); })
+    .ambilPenerimaSertifikat(window.anggotaToken, window.sertKonsepId);
+}
+
+function tampilDaftarPenerima() {
+  const d = window.sertDaftarPenerima;
+  const x = sertCari(window.sertKonsepId);
+  if (!d || !x) return;
+  const cari = String((document.getElementById('sertCariPenerima') || {}).value || '').toLowerCase().trim();
+  const semua = d.baris.filter(function(b) {
+    return !cari || d.label.some(function(l) { return String((b.nilai || {})[l] || '').toLowerCase().indexOf(cari) >= 0; });
+  });
+  const tampil = semua.slice(0, 100);
+  const kosong = !d.baris.length;
+  setHtml('sertDaftarPenerima',
+    '<div style="display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 10px">' +
+      '<input type="text" id="sertCariPenerima" class="input" style="flex:1;min-width:180px" placeholder="Cari dalam daftar" value="' + escapeHtml(cari) + '" oninput="tampilDaftarPenerima();var e=document.getElementById(\'sertCariPenerima\');e.focus();e.setSelectionRange(e.value.length,e.value.length)">' +
+      '<button type="button" class="btn btn-ghost" onclick="unduhDaftarPenerima()"' + (kosong ? ' disabled' : '') + '>Unduh daftar (Excel)</button>' +
+    '</div>' +
+    (kosong ? emptyState('Belum ada penerima', 'Data akan muncul di sini setelah peserta mengirim formulir.') :
+      '<p class="result-info" style="margin:0 0 6px">Menampilkan ' + tampil.length + ' dari ' + semua.length + ' penerima' + (semua.length > 100 ? ' (persempit dengan kolom cari)' : '') + '.</p>' +
+      sertTabelPenerima(tampil, d.label, x.status !== 'Terbit')));
+}
+
+function hapusPenerimaSatu(urut) {
+  const d = window.sertDaftarPenerima;
+  const b = d && d.baris.filter(function(i) { return String(i.urut) === String(urut); })[0];
+  if (!b) return;
+  const nama = d.label.map(function(l) { return (b.nilai || {})[l] || ''; }).filter(Boolean).slice(0, 2).join(' / ');
+  if (!confirm('Hapus penerima ini dari daftar?\n\n' + nama)) return;
+  google.script.run
+    .withSuccessHandler(function(r) {
+      if (!r || !r.ok) { if (!sertSesiHabis(r)) showToast((r && r.msg) || 'Gagal menghapus.'); return; }
+      window.sertJumlah = r.jumlah;
+      muatDaftarPenerima();
+      sertPenerimaRenderRingkas();
+    })
+    .withFailureHandler(function() { showToast('Gagal terhubung. Coba lagi.'); })
+    .hapusPenerimaSatuSertifikat(window.anggotaToken, window.sertKonsepId, urut);
+}
+
+// Memperbarui angka "Tersimpan: N" tanpa menggambar ulang daftar yang sedang terbuka.
+function sertPenerimaRenderRingkas() {
+  const el = document.querySelector('#sertPenerimaBox .panel-sub b');
+  if (el) el.textContent = String(window.sertJumlah || 0);
+}
+
+function unduhDaftarPenerima() {
+  const d = window.sertDaftarPenerima;
+  const x = sertCari(window.sertKonsepId);
+  if (!d || !x || !d.baris.length) return;
+  muatXlsx(function() {
+    const aoa = [d.label].concat(d.baris.map(function(b) { return d.label.map(function(l) { return (b.nilai || {})[l] || ''; }); }));
+    const ws = XLSX.utils.aoa_to_sheet(aoa);
+    for (let r = 1; r < aoa.length; r++) for (let c = 0; c < d.label.length; c++) {
+      const sel = ws[XLSX.utils.encode_cell({ r: r, c: c })];
+      if (sel) { sel.t = 's'; sel.z = '@'; }
+    }
+    ws['!cols'] = d.label.map(function(l) { return { wch: Math.max(20, l.length + 6) }; });
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Data');
+    XLSX.writeFile(wb, 'Daftar Penerima - ' + namaFileAman(x.nama_kegiatan) + ' - ' + namaFileAman(x.penerima) + '.xlsx');
+  }, function() { showToast('Pustaka Excel belum bisa dimuat. Periksa sambungan internet.'); });
+}
+
+/* =====================================================
+   FORMULIR ISI MANDIRI (halaman untuk peserta, tanpa password)
+   Dibuka dari tautan <alamat SIMAK>#isi=KODE. Hanya mengirim data; tidak menampilkan data penerima lain.
+===================================================== */
+function showFormMandiri(kode) {
+  setActiveMenu('sertifikat');
+  window.fmKode = kode;
+  render(pageHead('Formulir data sertifikat', 'Isi data dengan benar dan sesuai identitas. Data ini dipakai untuk mencetak dan mencari sertifikat Anda.') +
+    '<div class="narrow" id="fmIsi">' + memuat('Memuat formulir...') + '</div>');
+  google.script.run
+    .withSuccessHandler(function(r) {
+      if (!r || !r.ok) { setHtml('fmIsi', errorState('Formulir tidak ditemukan', (r && r.msg) || 'Periksa kembali tautan dari panitia.')); return; }
+      window.fmData = r;
+      if (r.tutup) {
+        setHtml('fmIsi', '<section class="panel panel-pad"><h2 class="panel-title">' + escapeHtml(r.kegiatan) + '</h2>' +
+          emptyState('Formulir sudah ditutup', 'Pengisian data untuk kegiatan ini sudah selesai. Hubungi panitia bila data Anda belum terkirim.') + '</section>');
+        return;
+      }
+      tampilFormMandiri();
+    })
+    .withFailureHandler(function() { setHtml('fmIsi', errorState('Formulir belum bisa dimuat', 'Periksa sambungan internet lalu muat ulang halaman.')); })
+    .ambilFormSertifikatMandiri(kode);
+}
+
+function tampilFormMandiri(pesan) {
+  const r = window.fmData;
+  if (!r) return;
+  setHtml('fmIsi',
+    '<section class="panel panel-pad">' +
+      '<h2 class="panel-title" style="margin-bottom:2px">' + escapeHtml(r.kegiatan) + '</h2>' +
+      '<p class="panel-sub" style="margin:0 0 14px">Sebagai ' + escapeHtml(r.penerima) + ' &middot; ' + escapeHtml(r.tahun) + '</p>' +
+      (pesan ? '<div class="state" style="margin-bottom:14px"><strong>' + escapeHtml(pesan) + '</strong></div>' : '') +
+      r.fields.map(function(f, i) {
+        const angka = f.label === r.kunci;
+        return '<div style="margin-bottom:12px"><label class="field-label" for="fm' + i + '">' + escapeHtml(f.label) + '</label>' +
+          '<input type="text" id="fm' + i + '" class="input" style="width:100%;box-sizing:border-box" maxlength="150" autocomplete="off"' +
+            (angka ? ' inputmode="numeric" placeholder="Hanya angka"' : '') + '>' +
+          (angka ? '<p class="result-info" style="margin:4px 0 0">Angka saja, tanpa spasi atau tanda baca (5 sampai 25 digit). Dipakai saat mencari sertifikat.</p>' : '') + '</div>';
+      }).join('') +
+      '<p id="fmPesan" class="result-info" style="color:#b3261e;min-height:20px;margin:4px 0 10px" aria-live="polite"></p>' +
+      '<button type="button" class="btn" id="btnKirimForm" onclick="kirimFormMandiri()">Kirim data</button>' +
+    '</section>');
+}
+
+function kirimFormMandiri() {
+  const r = window.fmData;
+  if (!r) return;
+  const nilai = r.fields.map(function(f, i) { return String((document.getElementById('fm' + i) || {}).value || '').replace(/\s+/g, ' ').trim(); });
+  const kosong = r.fields.filter(function(f, i) { return !nilai[i]; })[0];
+  const ik = r.fields.map(function(f) { return f.label; }).indexOf(r.kunci);
+  const pesan = kosong ? '"' + kosong.label + '" belum diisi.' :
+    ik >= 0 && !/^\d{5,25}$/.test(nilai[ik].replace(/\s+/g, '')) ? r.kunci + ' harus berupa angka 5 sampai 25 digit.' : '';
+  setText('fmPesan', pesan);
+  if (pesan) return;
+  const btn = document.getElementById('btnKirimForm');
+  if (btn) btn.disabled = true;
+  google.script.run
+    .withSuccessHandler(function(h) {
+      if (!h || !h.ok) { if (btn) btn.disabled = false; setText('fmPesan', (h && h.msg) || 'Gagal mengirim. Coba lagi.'); return; }
+      setHtml('fmIsi',
+        '<section class="panel panel-pad"><h2 class="panel-title">Terima kasih</h2>' +
+        '<p class="panel-sub">' + (h.sudah ? 'Data Anda sudah tercatat sebelumnya, tidak perlu dikirim ulang.' : 'Data Anda sudah terkirim ke panitia.') + '</p>' +
+        '<button type="button" class="btn btn-ghost" onclick="tampilFormMandiri()">Isi untuk orang lain</button></section>');
+    })
+    .withFailureHandler(function() { if (btn) btn.disabled = false; setText('fmPesan', 'Gagal terhubung. Coba lagi.'); })
+    .kirimDataSertifikatMandiri(window.fmKode, nilai);
 }
 
 function cariSertifikat() {
@@ -9897,7 +10365,8 @@ function showTentang() {
                         MULAI
 ===================================================== */
 document.addEventListener('DOMContentLoaded', function() {
-                showBeranda();
+                const m = /^#isi=([A-Za-z0-9]{8,16})$/.exec(location.hash || '');
+                if (m) showFormMandiri(m[1].toLowerCase()); else showBeranda();
 });
 </script>
 
