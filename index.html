@@ -7567,7 +7567,7 @@ function tampilPembuatanSertifikat() {
     '<div id="sertNomorBox"></div>' +
     '<section class="panel panel-pad" style="margin-top:16px">' +
       '<h2 class="panel-title">Daftar Pembuatan Sertifikat</h2>' +
-      '<p class="panel-sub">Alur: Konsep, diajukan ke persuratan, isi nomor dan tanggal, kirim ke atasan, lalu TTE selesai dan sertifikat terbit.</p>' +
+      '<p class="panel-sub">Alur: Konsep, diajukan ke persuratan, isi nomor dan tanggal, kirim ke atasan, unggah berkas TTE tiap penerima, lalu TTE selesai dan sertifikat terbit.</p>' +
       '<div id="sertDaftar"></div>' +
     '</section>');
   isiPilihanKegiatanSertifikat();
@@ -7596,7 +7596,7 @@ const SERT_LANGKAH = {
   'Konsep': ['ajukan', 'Ajukan ke persuratan', 'Tandai konsep sudah diajukan ke persuratan?'],
   'Menunggu nomor': ['nomor', 'Isi nomor & tanggal', ''],
   'Nomor diterima': ['kirim', 'Kirim ke atasan', 'Tandai PDF final sudah dikirim ke atasan untuk TTE?'],
-  'Menunggu TTE': ['tte', 'TTE selesai', 'Tandai TTE sudah diterapkan ke seluruh penerima? Status menjadi Terbit.']
+  'Menunggu TTE': ['tte', 'TTE selesai', 'Tandai TTE selesai dan sertifikat terbit? Unggah dahulu berkas TTE tiap penerima (tombol Konsep & Penerima). Setelah Terbit, peserta bisa mencarinya.']
 };
 
 function sertCari(id) {
@@ -7676,6 +7676,16 @@ function langkahSertifikat(id, aksi) {
   const l = SERT_LANGKAH[x.status];
   if (!l || l[0] !== aksi) return;
   if (l[2] && !confirm(l[2] + '\n\n' + x.nama_kegiatan + ' (' + x.penerima + ')')) return;
+  if (aksi === 'tte') {
+    ubahStatusSertifikat(id, 'tte', {}, null, function(msg) {
+      if (/belum punya berkas/.test(msg)) {
+        if (confirm(msg + '\n\nPeserta tanpa berkas akan muncul di pencarian dengan tulisan "Belum tersedia". Tetap terbitkan?')) ubahStatusSertifikat(id, 'tte', { paksa: true }, null, function(m2) { showToast(m2); });
+      } else {
+        showToast(msg);
+      }
+    });
+    return;
+  }
   ubahStatusSertifikat(id, aksi);
 }
 
@@ -7922,10 +7932,12 @@ function tampilKonsepSertifikat() {
         '<p class="result-info" style="margin:8px 0 0">Tampilan kasar ukuran A4. Desain (bingkai, logo, huruf) dibahas pada tahap berikutnya.</p>' +
       '</section>' +
     '</div>' +
-    '<div id="sertPenerimaBox" style="margin-top:16px"></div>');
+    '<div id="sertPenerimaBox" style="margin-top:16px"></div>' +
+    '<div id="sertBerkasBox" style="margin-top:16px"></div>');
   sertFieldRender();
   sertPratinjau();
   sertPenerimaRender();
+  sertBerkasRender();
 }
 
 function sertKonsepUbah(kunci, nilai) {
@@ -8482,6 +8494,156 @@ function kirimFormMandiri() {
     })
     .withFailureHandler(function() { if (btn) btn.disabled = false; setText('fmPesan', 'Gagal terhubung. Coba lagi.'); })
     .kirimDataSertifikatMandiri(window.fmKode, nilai);
+}
+
+/* =====================================================
+   BERKAS SERTIFIKAT TTE (unggah oleh admin)
+   Setelah atasan menandatangani, unggah PDF per penerima. Nama file = nomor pencarian (mis. 3401010101010001.pdf),
+   boleh memilih banyak file sekaligus. Tampil bila status Menunggu TTE atau Terbit.
+===================================================== */
+function sertBerkasRender() {
+  const x = sertCari(window.sertKonsepId);
+  if (!x) return;
+  const siap = x.status === 'Menunggu TTE' || x.status === 'Terbit';
+  setHtml('sertBerkasBox',
+    '<section class="panel panel-pad">' +
+      '<h3 style="margin:0 0 4px">Berkas sertifikat TTE</h3>' +
+      (siap
+        ? '<p class="panel-sub" style="margin:0 0 12px">Unggah PDF yang sudah bertanda tangan elektronik, satu file per penerima. <b>Nama file harus nomor pencarian</b>, misalnya <b>3401010101010001.pdf</b>. Boleh memilih banyak file sekaligus (maksimal 5 MB per file). Berkas yang sama diunggah lagi akan menggantikan yang lama.</p>' +
+          '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">' +
+            '<button type="button" class="btn" id="btnPilihBerkas" onclick="document.getElementById(\'sertFileBerkas\').click()">Pilih file PDF</button>' +
+            '<input type="file" id="sertFileBerkas" accept=".pdf,application/pdf" multiple style="display:none" onchange="pilihBerkasTte(this)">' +
+            '<button type="button" class="btn btn-ghost" onclick="muatBerkasTte()">Muat ulang daftar</button>' +
+          '</div>' +
+          '<div id="sertBerkasHasil" aria-live="polite"></div>' +
+          '<div id="sertBerkasDaftar">' + memuat('Memuat daftar berkas...') + '</div>'
+        : '<p class="panel-sub" style="margin:0">Tersedia setelah sertifikat dikirim ke atasan (status <b>Menunggu TTE</b>). Status sekarang: ' + escapeHtml(x.status) + '.</p>') +
+    '</section>');
+  if (siap) muatBerkasTte();
+}
+
+function muatBerkasTte() {
+  google.script.run
+    .withSuccessHandler(function(r) {
+      if (!r || !r.ok) { if (!sertSesiHabis(r)) setHtml('sertBerkasDaftar', errorState('Daftar berkas belum bisa dimuat', (r && r.msg) || '')); return; }
+      window.sertBerkas = r;
+      tampilBerkasTte();
+    })
+    .withFailureHandler(function() { setHtml('sertBerkasDaftar', errorState('Daftar berkas belum bisa dimuat')); })
+    .ambilBerkasSertifikat(window.anggotaToken, window.sertKonsepId);
+}
+
+function tampilBerkasTte() {
+  const d = window.sertBerkas;
+  if (!d) return;
+  const cari = String((document.getElementById('sertCariBerkas') || {}).value || '').toLowerCase().trim();
+  const saring = String((document.getElementById('sertSaringBerkas') || {}).value || 'semua');
+  const daftar = d.baris.filter(function(b) {
+    if (saring === 'belum' && b.ada) return false;
+    return !cari || String(b.nama).toLowerCase().indexOf(cari) >= 0 || String(b.kunci).indexOf(cari) >= 0;
+  });
+  const tampil = daftar.slice(0, 100);
+  if (!d.baris.length) { setHtml('sertBerkasDaftar', emptyState('Belum ada penerima', 'Isi daftar penerima terlebih dahulu.')); return; }
+  setHtml('sertBerkasDaftar',
+    '<p class="result-info" style="margin:0 0 8px"><b>' + d.ada + '</b> dari <b>' + d.jumlah + '</b> penerima sudah punya berkas.</p>' +
+    '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px">' +
+      '<input type="text" id="sertCariBerkas" class="input" style="flex:1;min-width:160px" placeholder="Cari nama atau nomor" value="' + escapeHtml(cari) + '" oninput="tampilBerkasTte();var e=document.getElementById(\'sertCariBerkas\');e.focus();e.setSelectionRange(e.value.length,e.value.length)">' +
+      '<select id="sertSaringBerkas" class="select" onchange="tampilBerkasTte()">' +
+        '<option value="semua"' + (saring === 'semua' ? ' selected' : '') + '>Semua penerima</option>' +
+        '<option value="belum"' + (saring === 'belum' ? ' selected' : '') + '>Belum ada berkas</option>' +
+      '</select>' +
+    '</div>' +
+    '<p class="result-info" style="margin:0 0 6px">Menampilkan ' + tampil.length + ' dari ' + daftar.length + (daftar.length > 100 ? ' (persempit dengan kolom cari)' : '') + '.</p>' +
+    '<div class="table-wrap"><table class="table"><thead><tr><th>Nama</th><th>Nomor</th><th class="c">Berkas</th><th></th></tr></thead><tbody>' +
+      tampil.map(function(b) {
+        const url = b.ada ? safeUrl(b.url) : '';
+        return '<tr><td class="strong">' + escapeHtml(b.nama) + '</td><td>' + escapeHtml(b.kunci) + '</td>' +
+          '<td class="c">' + (b.ada ? '<span class="badge badge-sudah">Ada</span>' : '<span class="badge badge-belum">Belum</span>') + '</td>' +
+          '<td style="text-align:right">' +
+            (url ? '<a class="btn btn-ghost btn-sm" href="' + escapeHtml(url) + '" target="_blank" rel="noopener noreferrer">Buka</a> ' : '') +
+            (b.ada ? '<button type="button" class="btn btn-ghost btn-sm" data-k="' + escapeHtml(b.kunci) + '" onclick="hapusBerkasTte(this.dataset.k)">Hapus</button>' : '') +
+          '</td></tr>';
+      }).join('') +
+    '</tbody></table></div>');
+}
+
+function bacaBase64(file) {
+  return new Promise(function(ok, gagal) {
+    const rd = new FileReader();
+    rd.onload = function() { ok(String(rd.result).split(',')[1] || ''); };
+    rd.onerror = function() { gagal(new Error('baca')); };
+    rd.readAsDataURL(file);
+  });
+}
+
+function kirimSatuBerkas(file) {
+  return bacaBase64(file).then(function(b64) {
+    return new Promise(function(ok) {
+      google.script.run
+        .withSuccessHandler(function(r) { ok(r || { ok: false, msg: 'Tidak ada balasan.' }); })
+        .withFailureHandler(function() { ok({ ok: false, msg: 'Gagal terhubung.' }); })
+        .unggahBerkasSertifikat(window.anggotaToken, window.sertKonsepId, file.name, b64);
+    });
+  }, function() { return { ok: false, msg: 'File tidak terbaca.' }; });
+}
+
+function pilihBerkasTte(input) {
+  const files = Array.prototype.slice.call(input.files || []);
+  input.value = '';
+  if (!files.length) return;
+  const d = window.sertBerkas;
+  const dikenal = {};
+  ((d && d.baris) || []).forEach(function(b) { dikenal[b.kunci] = true; });
+  const log = [];
+  const antre = [];
+  files.forEach(function(f) {
+    const m = /^(\d{5,25})\.pdf$/i.exec(f.name);
+    if (!m) log.push([f.name, 'Dilewati: nama file harus berupa nomor, contoh 3401010101010001.pdf']);
+    else if (d && !dikenal[m[1]]) log.push([f.name, 'Dilewati: nomor tidak ada di daftar penerima']);
+    else if (f.size > 5 * 1024 * 1024) log.push([f.name, 'Dilewati: ukuran lebih dari 5 MB']);
+    else antre.push(f);
+  });
+  const tampilLog = function(sedang) {
+    const berhasil = log.filter(function(l) { return l[1] === 'Terunggah'; }).length;
+    setHtml('sertBerkasHasil',
+      '<div class="state' + (log.some(function(l) { return l[1] !== 'Terunggah'; }) ? ' state-error' : '') + '"><strong>' +
+        (sedang ? 'Mengunggah... ' : 'Selesai. ') + berhasil + ' dari ' + files.length + ' file terunggah.</strong>' +
+        (log.filter(function(l) { return l[1] !== 'Terunggah'; }).length
+          ? '<ul style="margin:6px 0 0;padding-left:18px">' + log.filter(function(l) { return l[1] !== 'Terunggah'; }).slice(0, 12).map(function(l) { return '<li>' + escapeHtml(l[0]) + ': ' + escapeHtml(l[1]) + '</li>'; }).join('') + '</ul>' : '') +
+      '</div>');
+  };
+  const btn = document.getElementById('btnPilihBerkas');
+  if (btn) btn.disabled = true;
+  tampilLog(true);
+  let i = 0;
+  const lanjut = function() {
+    if (i >= antre.length) {
+      if (btn) btn.disabled = false;
+      tampilLog(false);
+      muatBerkasTte();
+      return;
+    }
+    const f = antre[i++];
+    kirimSatuBerkas(f).then(function(r) {
+      if (r && r.ok) log.push([f.name, 'Terunggah']);
+      else if (r && /sesi|masuk/i.test(r.msg || '')) { sertSesiHabis(r); i = antre.length; log.push([f.name, r.msg]); }
+      else log.push([f.name, (r && r.msg) || 'Gagal']);
+      tampilLog(true);
+      lanjut();
+    });
+  };
+  lanjut();
+}
+
+function hapusBerkasTte(kunci) {
+  if (!confirm('Hapus berkas TTE untuk nomor ' + kunci + '? Peserta tidak bisa lagi membukanya dari pencarian.')) return;
+  google.script.run
+    .withSuccessHandler(function(r) {
+      if (!r || !r.ok) { if (!sertSesiHabis(r)) showToast((r && r.msg) || 'Gagal menghapus.'); return; }
+      muatBerkasTte();
+    })
+    .withFailureHandler(function() { showToast('Gagal terhubung. Coba lagi.'); })
+    .hapusBerkasSertifikat(window.anggotaToken, window.sertKonsepId, kunci);
 }
 
 function cariSertifikat() {
