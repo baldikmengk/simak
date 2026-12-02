@@ -3186,7 +3186,7 @@ function renderRekapTracer(data) {
         if (data.sekolah) data.sekolah = urutkanSesuaiDaftarSekolah(data.sekolah);
         const t = data.total;
         const kat = [['Melanjutkan kuliah', 'kuliah'], ['Bekerja', 'bekerja'], ['Wirausaha', 'wirausaha'], ['Belum bekerja', 'menganggur']];
-        if (t.lainnya > 0) kat.push(['Lainnya', 'lainnya']);
+        if (t.lainnya > 0) kat.push(['Mengikuti Pendidikan Nonformal/Pelatihan', 'lainnya']);
         function persen(a, b) { return b > 0 ? (a / b * 100).toLocaleString('id-ID', { maximumFractionDigits: 1 }) + '%' : '0%'; }
         function baris(r, label) {
                 return '<tr><td class="strong">' + escapeHtml(label) + '</td><td class="c">' + fmt(r.alumni) + '</td><td class="c">' + fmt(r.mengisi) +
